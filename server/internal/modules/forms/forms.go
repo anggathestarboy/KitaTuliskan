@@ -105,6 +105,9 @@ func Register(mux *http.ServeMux, a *web.App) {
 			}
 		}
 		if len(errs) > 0 {
+			// Turbo menolak respons form berstatus 200; render ulang (= simpan gagal) wajib 422 supaya error tampil.
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.WriteHeader(http.StatusUnprocessableEntity)
 			renderList(w, r, errs, map[string]any{"id": id, "handle": f("handle"), "title": f("title"), "blueprintPick": f("blueprint"), "createBlueprint": createBlueprint,
 				"storeSubmissions": f("store_submissions") == "1", "redirectUrl": f("redirect_url"), "previewFields": nonNil(r.Form["preview_fields"])})
 			return
