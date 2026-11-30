@@ -187,13 +187,16 @@ func (m *mod) registerManager(mux *http.ServeMux) {
 			return
 		}
 		defer rows.Close()
+		u := web.CurrentUser(r)
+		canConfigure := u.Can("configure collections")
 		list := []colOut{}
 		for rows.Next() {
-			if c, e := scanCol(rows); e == nil {
+			// configure collections tetap melihat semua: Settings/Delete hanya bisa diakses dari daftar ini.
+			if c, e := scanCol(rows); e == nil && (canConfigure || u.Can("view "+c.Handle+" entries")) {
 				list = append(list, m.out(c))
 			}
 		}
-		navigation.Reply(w, map[string]any{"collections": list, "canConfigure": web.CurrentUser(r).Can("configure collections"), "sites": navigation.Sites(a)}, rows.Err())
+		navigation.Reply(w, map[string]any{"collections": list, "canConfigure": canConfigure, "sites": navigation.Sites(a)}, rows.Err())
 	})
 
 	a.Admin(mux, "POST /collections/api/save", func(w http.ResponseWriter, r *http.Request) {

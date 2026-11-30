@@ -90,6 +90,22 @@ func TestCollectionsLifecycle(t *testing.T) {
 	if cs["maxDepth"] != "2" || cs["structured"] != true || len(cs["sites"].([]any)) != 2 || cs["saveAction"] != "editing" {
 		t.Fatalf("daftar collection: %v", cs)
 	}
+	// daftar hanya memuat collection yang boleh dilihat user.
+	admin := cookie
+	d.Exec(`INSERT INTO users(id,name,email,email_verified_at,password) VALUES('u2','Limited','l@x.test',NOW(),'x')`)
+	d.Exec(`INSERT INTO roles(id,handle,title,permissions) VALUES(2,'limited','Limited','["access cp"]')`)
+	d.Exec(`INSERT INTO role_user VALUES(2,'u2')`)
+	rec = httptest.NewRecorder()
+	a.Login(rec, httptest.NewRequest("GET", "/", nil), "u2")
+	cookie = rec.Result().Cookies()[0]
+	for perms, want := range map[string]int{`["access cp"]`: 0, `["access cp","view pages entries"]`: 1} {
+		d.Exec(`UPDATE roles SET permissions=? WHERE id=2`, perms)
+		code, o := call("GET", "/collections/api/list", "")
+		if got, ok := o["collections"].([]any); code != 200 || !ok || len(got) != want {
+			t.Fatalf("daftar collection untuk %s: %d %v", perms, code, o)
+		}
+	}
+	cookie = admin
 	if c, _ := call("POST", "/collections/api/save", J{"id": 1, "title": "Pages", "handle": "renamed", "routeMode": "single", "saveAction": "listing"}); c != 422 {
 		t.Fatal("ganti handle harus ditolak")
 	}
