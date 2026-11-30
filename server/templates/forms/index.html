@@ -7,7 +7,7 @@
   open(r){ this.f = r ? {...r, createBlueprint:false} : {id:0, handle:'', title:'', blueprintPick:'', createBlueprint:true, storeSubmissions:true, redirectUrl:'', previewFields:[]}; this.$refs.form.showModal() },
   slug(){ this.f.handle = this.f.title.toLowerCase().trim().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'') },
   get bpFields(){ return (!this.f.createBlueprint && this.f.blueprintPick) ? (this.fieldsBy[this.f.blueprintPick] || []) : [] },
-  init(){ {{if .Form}}this.open({{json .Form}}); this.f.createBlueprint = {{json .Form.createBlueprint}};{{end}} }}" @click="ctx=null">
+  init(){ {{if .Form}}this.$nextTick(() => { this.open({{json .Form}}); this.f.createBlueprint = {{json .Form.createBlueprint}} });{{end}} }}" @click="ctx=null">
   {{template "page-header" (dict "Title" "Forms" "Action" (safe `<button type="button" @click="open()" class="inline-flex h-8 items-center gap-2 rounded-lg border border-transparent bg-zinc-800 px-3 text-sm font-medium text-white shadow-xs hover:bg-zinc-700 dark:bg-white dark:text-zinc-800 dark:hover:bg-zinc-200">New form</button>`))}}
 
   {{template "card-open"}}
