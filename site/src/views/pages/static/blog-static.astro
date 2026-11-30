@@ -1,10 +1,27 @@
+---
+// Opsi diambil dari artikel yang ada, jadi tidak ada kategori yang hasilnya kosong.
+const categories = new Map(
+  collection.blog?.flatMap((item) => item.selected_news_taxonomy ?? []).map((term) => [term.id, term.title]),
+);
+---
+
 <!-- Section: daftar semua artikel blog, monokrom -->
-<section aria-labelledby="all-articles" class="container">
-  <header class="border-b border-neutral-900 py-8">
-    <h1 class="heading-48 md:heading-64 text-neutral-950">
-      {data.overview_title}
-    </h1>
-    <p >{data.overview_desc}</p>
+<section aria-labelledby="all-articles" class="container" x-data="{ category: '' }">
+  <header class="flex flex-col gap-4 border-b border-neutral-900 py-8 sm:flex-row sm:items-end sm:justify-between">
+    <div>
+      <h1 class="heading-48 md:heading-64 text-neutral-950">
+        {data.overview_title}
+      </h1>
+      <p >{data.overview_desc}</p>
+    </div>
+    <select
+      x-model="category"
+      aria-label="Filter articles by category"
+      class="paragraph-14-semibold shrink-0 border border-neutral-300 bg-white px-3.5 py-2 text-neutral-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-neutral-900"
+    >
+      <option value="">All categories</option>
+      {[...categories].map(([id, title]) => <option value={id}>{title}</option>)}
+    </select>
   </header>
 
   {!collection.blog?.length && (
@@ -13,7 +30,7 @@
 
   <ul class="divide-y divide-neutral-200">
     {collection.blog?.map((item) => (
-      <li>
+      <li data-category={item.selected_news_taxonomy?.id} x-show="!category || category === $el.dataset.category">
         <article class="group py-6 md:py-8">
           <a
             href={item.url}
