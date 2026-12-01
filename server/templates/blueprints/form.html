@@ -28,13 +28,13 @@
 
       <template x-for="(tab, ti) in tabs" :key="ti">
         <div class="space-y-3 rounded-xl border border-gray-200 bg-gray-200 p-2 dark:border-gray-700 dark:bg-zinc-950">
-          <div class="rounded-xl bg-white p-3 dark:bg-zinc-800">
+          <div class="rounded-xl bg-white p-2 sm:p-3 dark:bg-zinc-800">
             {{/* tab header: mode edit (label/handle) atau tampilan biasa */}}
             <template x-if="ti !== 0 && editingTab === ti">
               <div class="mb-3">
                 <div class="flex flex-wrap items-center gap-2 sm:gap-3">
-                  <input x-model="tab.display" placeholder="Label" class="{{template "fe-cls"}} !h-8 w-full flex-1 sm:w-auto">
-                  <input x-model="tab.handle" placeholder="handle" class="{{template "fe-cls"}} !h-8 w-full flex-1 sm:w-auto">
+                  <input x-model="tab.display" placeholder="Label" class="{{template "fe-cls"}} !h-8 flex-1 basis-full sm:basis-0">
+                  <input x-model="tab.handle" placeholder="handle" class="{{template "fe-cls"}} !h-8 flex-1 basis-full sm:basis-0">
                   <button type="button" class="inline-flex size-8 items-center justify-center rounded-lg text-zinc-600 hover:bg-zinc-800/5 dark:text-zinc-300 dark:hover:bg-white/10" title="Regenerate from label" @click="tab.handle = slug(tab.display)">{{template "icon-refresh"}}</button>
                   {{template "button" (dict "Label" "Cancel" "Size" "sm" "Attrs" (safe `@click="cancelTab(ti)"`))}}
                   {{template "button" (dict "Label" "Done" "Size" "sm" "Variant" "primary" "Attrs" (safe `@click="confirmTab()"`))}}
@@ -71,12 +71,12 @@
             {{/* sections */}}
             <div class="space-y-3">
               <template x-for="(sec, si) in tab.sections" :key="si">
-                <div class="mt-3 space-y-3 rounded-md border border-dashed border-zinc-300 p-3 dark:border-zinc-600" :draggable="dragSec && dragSec.t === ti && dragSec.s === si" @dragstart.stop="$event.dataTransfer.setData('text/plain', 'section')" @dragend="dragSec=null" @dragover.prevent="dragSec || !sec.handle || hoverTop(null, tab.handle, sec.handle)" @drop.prevent.stop="dragSec ? dropSection(ti, si) : endDrag()">
+                <div class="mt-3 space-y-3 rounded-md border border-dashed border-zinc-300 p-2 sm:p-3 dark:border-zinc-600" :draggable="dragSec && dragSec.t === ti && dragSec.s === si" @dragstart.stop="$event.dataTransfer.setData('text/plain', 'section')" @dragend="dragSec=null" @dragover.prevent="dragSec || !sec.handle || hoverTop(null, tab.handle, sec.handle)" @drop.prevent.stop="dragSec ? dropSection(ti, si) : endDrag()">
                   <template x-if="isEditingSection(ti, si)">
                     <div>
                       <div class="flex flex-wrap items-center gap-2 sm:gap-3">
-                        <input x-model="sec.display" placeholder="Label" class="{{template "fe-cls"}} !h-8 w-full flex-1 sm:w-auto">
-                        <input x-model="sec.handle" placeholder="handle" class="{{template "fe-cls"}} !h-8 w-full flex-1 sm:w-auto">
+                        <input x-model="sec.display" placeholder="Label" class="{{template "fe-cls"}} !h-8 flex-1 basis-full sm:basis-0">
+                        <input x-model="sec.handle" placeholder="handle" class="{{template "fe-cls"}} !h-8 flex-1 basis-full sm:basis-0">
                         <button type="button" class="inline-flex size-8 items-center justify-center rounded-lg text-zinc-600 hover:bg-zinc-800/5 dark:text-zinc-300 dark:hover:bg-white/10" title="Regenerate from label" @click="sec.handle = slug(sec.display)">{{template "icon-refresh"}}</button>
                         {{template "button" (dict "Label" "Cancel" "Size" "sm" "Attrs" (safe `@click="cancelSection(ti, si)"`))}}
                         {{template "button" (dict "Label" "Done" "Size" "sm" "Variant" "primary" "Attrs" (safe `@click="confirmSection()"`))}}
