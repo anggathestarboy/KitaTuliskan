@@ -1,11 +1,13 @@
 package forms
 
 import (
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
 
+	"draftcms-lite/internal/db"
 	"draftcms-lite/internal/web"
 )
 
@@ -54,5 +56,34 @@ func TestSanitizeAndValidate(t *testing.T) {
 	}
 	if _, errs := validateSubmission(fields, url.Values{"email": {"x"}, "data[plan]": {"zzz"}}); errs["plan"] == "" {
 		t.Fatal("invalid option accepted")
+	}
+}
+
+// Butuh MySQL lokal; dilewati kalau tidak ada. Simpan gagal wajib 422 (Turbo menolak 200), simpan sukses redirect.
+func TestSaveFormStatus(t *testing.T) {
+	d, err := db.Open("127.0.0.1", "3306", "root", "", "draftcms_lite_test_forms", true)
+	if err != nil {
+		t.Skip("MySQL tidak tersedia:", err)
+	}
+	t.Cleanup(func() { d.Exec("DROP DATABASE draftcms_lite_test_forms") })
+	a := web.New(d, "admin-panel", "../../../templates")
+	mux := http.NewServeMux()
+	Register(mux, a)
+	d.Exec(`INSERT INTO users(id,name,email,email_verified_at,password) VALUES('u1','Root','r@x.test',NOW(),'x')`)
+	d.Exec(`INSERT INTO roles(id,handle,title,permissions) VALUES(1,'super','Super','["super"]')`)
+	d.Exec(`INSERT INTO role_user VALUES(1,'u1')`)
+	rec := httptest.NewRecorder()
+	a.Login(rec, httptest.NewRequest("GET", "/", nil), "u1")
+	cookie := rec.Result().Cookies()[0]
+
+	for body, want := range map[string]int{"handle=contact&title=Contact&redirect_url=/thanks": 422, "handle=contact&title=Contact": 302} {
+		r := httptest.NewRequest("POST", "/admin-panel/forms", strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.AddCookie(cookie)
+		w := httptest.NewRecorder()
+		a.LoadUser(mux).ServeHTTP(w, r)
+		if w.Code != want || (want == 422 && !strings.Contains(w.Body.String(), "must be a valid URL")) {
+			t.Fatalf("%s: %d", body, w.Code)
+		}
 	}
 }

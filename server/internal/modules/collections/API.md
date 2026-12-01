@@ -8,7 +8,7 @@ Base: `{cp}/collections/api` (cp = `/admin-panel`). Semua endpoint `a.Admin` (lo
 Data template: `.Handle`, `.CollTitle`, `.ID` ("" saat create), `.Site` ("" saat edit).
 
 ## Collection manager
-`GET /list` → `{collections:[C], canConfigure, sites:[{handle,name}]}`
+`GET /list` → `{collections:[C], canConfigure, sites:[{handle,name}]}` (hanya collection dengan izin `view {h} entries`; `configure collections` melihat semua)
 `C = {id, handle, title, blueprint:"" | handle, sites:[handles] (kosong di DB = semua site; di sini selalu diisi semua site), routeMode:"single"|"per_site", route:"", routes:{site:route}, structured, orderable, visibleOrder, livePreview, schemaEnabled, seoEnabled, maxDepth:"" | "3", expectsRoot, saveAction:"listing"|"editing"|"create_another"}`
 `POST /save` body = C tanpa blueprint (`id` 0 = baru; `maxDepth` string/angka/""). → `{ok:true}`. Aturan: semua site tercentang = tanpa pembatasan; per_site hanya bila >1 site; structured off → maxDepth/expectsRoot dikosongkan; handle `^[a-z][a-z0-9_]*$`, unik, tak bisa diganti setelah dibuat.
 `POST /delete {id}` → `{ok:true}` atau 422 `Cannot delete "T" — it still has N entries. Delete those first.`
