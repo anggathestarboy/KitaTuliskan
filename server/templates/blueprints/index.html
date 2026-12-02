@@ -9,11 +9,11 @@
   {{range $cat := list "collections|Collections" "globals|Globals" "taxonomies|Taxonomies" "navigations|Navigation" "forms|Forms" "other|Other"}}{{$key := index (split $cat "|") 0}}{{with index $groups $key}}
   <div class="rounded-2xl bg-zinc-100 px-2 py-2 dark:bg-zinc-950">
     <h2 class="px-2 pb-2 pt-1 text-base font-semibold">{{index (split $cat "|") 1}}</h2>
-    <div class="rounded-xl bg-white px-3 py-1 dark:bg-zinc-800">
+    <div class="overflow-x-auto rounded-xl bg-white px-1 py-1 sm:px-3 dark:bg-zinc-800">
       <table class="w-full">
-        <thead><tr>{{template "th" "Namespace"}}<th class="w-[400px] px-3 py-3 text-left text-sm font-medium text-zinc-800 dark:text-white">Handle</th><th class="w-[100px] px-3 py-3 text-left text-sm font-medium text-zinc-800 dark:text-white">Fields</th><th class="w-[150px]"></th></tr></thead>
+        <thead><tr><th class="hidden px-3 py-3 text-left text-sm font-medium text-zinc-800 sm:table-cell dark:text-white">Namespace</th><th class="px-3 py-3 text-left text-sm font-medium text-zinc-800 xl:w-[400px] dark:text-white">Handle</th><th class="hidden w-[100px] px-3 py-3 text-left text-sm font-medium text-zinc-800 sm:table-cell dark:text-white">Fields</th><th class="sm:w-[150px]"></th></tr></thead>
         <tbody>{{range .}}<tr class="{{template "tr-class"}}">
-          <td class="{{template "td-class"}}">{{or (index . "namespace") "—"}}</td><td class="{{template "td-class"}}">{{index . "handle"}}</td><td class="{{template "td-class"}}">{{index . "fields"}}</td>
+          <td class="hidden sm:table-cell {{template "td-class"}}">{{or (index . "namespace") "—"}}</td><td class="break-all {{template "td-class"}}">{{index . "handle"}}<span class="block text-xs text-zinc-400 sm:hidden">{{with index . "namespace"}}{{.}} &middot; {{end}}Fields: {{index . "fields"}}</span></td><td class="hidden sm:table-cell {{template "td-class"}}">{{index . "fields"}}</td>
           <td class="{{template "td-class"}}"><div class="flex justify-end gap-2">{{template "button" (dict "Label" "Edit" "Size" "sm" "Href" (print $cp "/blueprints/" (index . "id") "/edit"))}}{{template "button" (dict "Label" "Delete" "Size" "sm" "Variant" "danger" "Attrs" (safe (print `@click="deleteId=` (index . "id") `; $refs.confirm.showModal()"`)))}}</div></td>
         </tr>{{end}}</tbody>
       </table>
