@@ -94,7 +94,7 @@ export function Modal({ open, onClose, className, children }: { open: boolean; o
   return (
     <div data-flux-modal className="contents">
       <dialog ref={ref} onClose={onClose} onClick={(e) => e.target === ref.current && onClose()}
-        className={cn('m-auto p-6 min-w-xs max-w-xl rounded-xl bg-white shadow-lg ring ring-black/5 dark:bg-zinc-800 dark:ring-zinc-700', className)}>
+        className={cn('m-auto p-6 min-w-xs max-w-xl rounded-xl bg-white text-zinc-800 shadow-lg ring ring-black/5 dark:bg-zinc-800 dark:text-white dark:ring-zinc-700', className)}>
         {open && children}
         <div className="absolute end-0 top-0 me-4 mt-4">
           <Button variant="ghost" icon="x-mark" aria-label="Close modal" onClick={onClose} className="text-zinc-400! hover:text-zinc-800! dark:text-zinc-500! dark:hover:text-white!" />

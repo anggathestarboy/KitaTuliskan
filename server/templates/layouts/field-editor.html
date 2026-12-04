@@ -22,7 +22,7 @@
   :class="drag && drag.uid==={{$f}}._uid ? 'opacity-95' : ''" class="rounded-lg border border-gray-200 bg-gray-100 px-1.5 py-1 dark:border-zinc-600 dark:bg-zinc-800">
   <div class="flex w-full items-center justify-between gap-1 rounded-lg">
     <span @pointerdown.prevent="dragStart($event, {{$s}}, {{$f}})" class="flex h-full cursor-grab touch-none items-center px-1 text-zinc-400 hover:text-zinc-600 active:cursor-grabbing dark:hover:text-zinc-300" title="Drag to reorder">{{template "icon-grip"}}</span>
-    <p class="flex min-w-0 flex-1 cursor-pointer flex-wrap items-center gap-x-1.5 self-center break-words rounded-md px-3 py-1.5 text-sm font-medium hover:bg-black/5" @click="{{$f}}._c = !{{$f}}._c">
+    <p class="flex min-w-0 flex-1 cursor-pointer flex-wrap items-center gap-x-1.5 self-center break-words rounded-md px-1 py-1.5 sm:px-3 text-sm font-medium hover:bg-black/5" @click="{{$f}}._c = !{{$f}}._c">
       <span x-text="title({{$f}})"></span><span class="text-xs text-zinc-400" x-text="'(' + typeLabel({{$f}}.type) + ')'"></span>
     </p>
     <div class="flex shrink-0 flex-wrap justify-end gap-1.5">
@@ -118,7 +118,7 @@
 
     <template x-if="{{$f}}.type !== 'fieldset'">
       <div>
-        <div class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <div>{{template "fe-label" "Placeholder"}}
             <input x-show="!noPlaceholder({{$f}}.type)" x-model="{{$f}}.placeholder" placeholder="e.g. Enter a title" class="{{template "fe-cls"}}">
             <input x-show="noPlaceholder({{$f}}.type)" x-cloak disabled placeholder="Not applicable for this type" class="{{template "fe-cls"}}">
@@ -155,8 +155,8 @@
 
     {{if lt $d 5}}
     <template x-if="{{$f}}.type === 'replicator'">
-      <div class="mt-3 space-y-2 rounded-md border border-dashed border-zinc-300 p-3 dark:border-zinc-600">
-        <div class="flex items-center justify-between"><p class="text-xs font-medium text-zinc-500">Replicator fields</p>{{template "button" (dict "Label" "Add field" "Size" "sm" "Attrs" (safe (print `@click="addSub(` $f `)"`)))}}</div>
+      <div class="mt-3 space-y-2 rounded-md border border-dashed border-zinc-300 p-2 sm:p-3 dark:border-zinc-600">
+        <div class="flex flex-wrap items-center justify-between gap-2"><p class="text-xs font-medium text-zinc-500">Replicator fields</p>{{template "button" (dict "Label" "Add field" "Size" "sm" "Attrs" (safe (print `@click="addSub(` $f `)"`)))}}</div>
         {{template "fe-err" (print $p "+'.replicator_fields'")}}
         <div x-flip class="min-h-6 space-y-2" @dragover.prevent="hoverSub({{$f}}.replicator_fields, null)" @drop.prevent="endDrag()">
           <template x-for="{{print "f" (inc $d)}} in {{$f}}.replicator_fields" :key="{{print "f" (inc $d)}}._uid">

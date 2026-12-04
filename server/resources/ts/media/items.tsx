@@ -1,5 +1,5 @@
 // Padanan partials/_grid-item, _list-item, _thumbnail di source + context menu.
-import { type DragEvent, type MouseEvent, useEffect, useState } from 'react';
+import { type DragEvent, type MouseEvent, useEffect, useRef, useState } from 'react';
 import { type Asset, type Can, ago, fileSize } from './api';
 import { FolderIcon, Icon, PdfIcon, cn } from '../shared/ui';
 
@@ -61,11 +61,17 @@ export function Entry({ row, mode, ctx }: { row: Row; mode: 'grid' | 'list'; ctx
       ctx.drop(raw.slice(0, i), raw.slice(i + 1), row.path);
     },
   } : {};
+  // Klik/tap ganda dihitung sendiri: browser sentuh tidak andal mengirim event dblclick.
+  const lastClick = useRef(-Infinity);
   const common = {
     draggable: ctx.can.move,
     onDragStart: (e: DragEvent) => e.dataTransfer.setData('text/plain', `${row.type}|${key}`),
-    onClick: () => ctx.toggle(row.type, key),
-    onDoubleClick: () => (folder ? ctx.goTo(row.path) : ctx.view(row.asset)),
+    onClick: (e: MouseEvent) => {
+      const double = e.timeStamp - lastClick.current < 400;
+      lastClick.current = double ? -Infinity : e.timeStamp;
+      ctx.toggle(row.type, key);
+      if (double) folder ? ctx.goTo(row.path) : ctx.view(row.asset);
+    },
     onContextMenu: (e: MouseEvent) => { e.preventDefault(); e.stopPropagation(); ctx.menu(id, e); },
     ...dnd,
   };

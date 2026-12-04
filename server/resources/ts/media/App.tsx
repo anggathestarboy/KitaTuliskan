@@ -218,7 +218,7 @@ export function App({ cp }: { cp: string }) {
               </div>
             </div>
             <div
-              className={cn('rounded-b-lg border border-t-0 border-dashed border-zinc-300 p-6 dark:border-zinc-700', dragging && 'border-blue-500 bg-blue-50 dark:bg-blue-950')}
+              className={cn('touch-manipulation select-none rounded-b-lg border border-t-0 border-dashed border-zinc-300 p-6 dark:border-zinc-700',dragging && 'border-blue-500 bg-blue-50 dark:bg-blue-950')}
               onDragOver={(e) => { if (can?.upload && e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragging(true); } }}
               onDragLeave={() => setDragging(false)}
               onDrop={(e) => { setDragging(false); if (can?.upload && e.dataTransfer.files.length) { e.preventDefault(); upload([...e.dataTransfer.files]); } }}

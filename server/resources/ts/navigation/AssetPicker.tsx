@@ -29,9 +29,10 @@ export function AssetPicker({ cp, state, onClose }: { cp: string; state: PickerS
   const [pending, setPending] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<Progress | null>(null);
+  const [dragging, setDragging] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
-  useEffect(() => { if (state) { setPicked(state.selected); setPath(''); setSearch(''); setMsg(''); } }, [state]);
+  useEffect(() => { if (state) { setPicked(state.selected); setPath(''); setSearch(''); setMsg(''); setDragging(false); } }, [state]);
   useEffect(() => {
     if (!state) return;
     const t = setTimeout(() => {
@@ -75,7 +76,18 @@ export function AssetPicker({ cp, state, onClose }: { cp: string; state: PickerS
   const crumbs = path ? path.split('/').map((name, i, all) => ({ name, path: all.slice(0, i + 1).join('/') })) : [];
 
   return (
-    <Modal open={!!state} onClose={onClose} className="max-w-4xl space-y-6">
+    <Modal open={!!state} onClose={onClose} className="max-w-4xl">
+      {/* Seluruh isi modal menerima drop: file yang meleset dari grid tidak boleh dibuka browser (form yang belum disimpan hilang). */}
+      <div
+        className="space-y-6"
+        onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragging(meta.canUpload); } }}
+        onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false); }}
+        onDrop={(e) => {
+          if (!e.dataTransfer.types.includes('Files')) return;
+          e.preventDefault(); setDragging(false);
+          if (meta.canUpload && !progress && !pending.length) upload([...e.dataTransfer.files]);
+        }}
+      >
       <div className="pr-8"><h2 className="text-lg font-medium text-zinc-800 dark:text-white">Select assets</h2></div>
 
       {picked.length > 0 && (
@@ -110,7 +122,7 @@ export function AssetPicker({ cp, state, onClose }: { cp: string; state: PickerS
         <Input small icon="magnifying-glass" placeholder="Search..." className="w-full sm:w-64" value={search} onChange={(e) => setSearch(e.target.value)} />
       </div>
 
-      <div className="max-h-96 overflow-y-auto px-1">
+      <div className={cn('max-h-96 overflow-y-auto rounded-lg border border-dashed border-zinc-300 p-3 dark:border-zinc-700', dragging && 'border-blue-500 bg-blue-50 dark:border-blue-500 dark:bg-blue-950')}>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-7">
           {list.folders.map((f) => (
             <button type="button" key={f.path} onClick={() => { setPath(f.path); setSearch(''); }} className="group flex flex-col items-center gap-1 rounded-lg p-1">
@@ -151,7 +163,8 @@ export function AssetPicker({ cp, state, onClose }: { cp: string; state: PickerS
           <Button variant="primary" onClick={() => { state!.ok(picked.map((a) => a.id), picked); onClose(); }}>Use selected</Button>
         </div>
       </div>
-      {pending.length > 0 && meta.compression && <Compress files={pending} cfg={meta.compression} busy={busy} progress={progress} onCancel={() => setPending([])} onConfirm={confirmCompress} />}
+      </div>
+      {pending.length > 0 &&meta.compression && <Compress files={pending} cfg={meta.compression} busy={busy} progress={progress} onCancel={() => setPending([])} onConfirm={confirmCompress} />}
     </Modal>
   );
 }
