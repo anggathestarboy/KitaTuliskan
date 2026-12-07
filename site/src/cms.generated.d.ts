@@ -1,9 +1,11 @@
 // DIGENERATE oleh plugins/cms-types.mjs dari blueprint CMS. Jangan diedit.
+interface CmsSeo { meta_title?: string; meta_description?: string; meta_canonical?: string; robots?: string[]; meta_featured_image?: CmsAsset | null; meta_author?: string; meta_author_id?: string; sitemap_priority?: string; sitemap_changefreq?: string }
+interface CmsTerm { id: string; title?: string; slug?: string; taxonomy: string; data: Record<string, any>; [k: string]: any }
 interface CmsAsset { url: string; alt?: string; width?: number; height?: number; loading?: string; title?: string; mime_type?: string; [k: string]: any }
-type CmsEntry<T> = import('./cms').Entry & T & { url: string; data: T };
+type CmsEntry<T> = import('./cms').Entry & CmsSeo & T & { url: string; data: T; seo: CmsSeo };
 declare namespace Cms {
-  type Navigation = { "sidebar-admin": any; "header": { "site_name"?: string; "site_image"?: CmsAsset[]; "menu_loop"?: Array<{ _enabled?: boolean; "menu_label"?: string; "menu_url"?: string; }>; "bard_multi_language"?: string; "bard_indo_only"?: string; "tambahkan_field"?: boolean; "field_tambahan"?: string; }; };
-  type Global = { "global_sidebar": { "site_image"?: CmsAsset | null; "menu_loop"?: Array<{ _enabled?: boolean; "menu_label"?: string; "menu_child_menu"?: Array<{ _enabled?: boolean; "menu_child_label"?: string; }>; }>; }; "test_global": { "waduh_bisa_gak_ya"?: string; }; };
-  type Collection = { "pages": CmsEntry<{ "about_page"?: string; "hero_image"?: CmsAsset | null; "hero_text"?: string; }>[]; "news": CmsEntry<{ "news_content"?: string; "looping_tags_coba"?: Array<{ _enabled?: boolean; "waw"?: string; }>; }>[]; };
-  type Taxonomy = { "breaking_news": Array<Record<string, any> & { "news_label"?: string; "news_desc"?: string; }>; "csr": Array<Record<string, any> & {  }>; };
+  type Navigation = { "header": { "image"?: CmsAsset | null; "menu_loop"?: Array<{ "menu_label"?: string; "menu_url"?: string; }>; }; "footer": { "menu_loop"?: Array<{ "menu_label"?: string; "menu_url"?: string; }>; }; "sidebar-admin": any; };
+  type Global = { "footer": { "footer_logo"?: CmsAsset | null; "footer_desc"?: string; }; };
+  type Collection = { "pages": CmsEntry<{ "news_label"?: string; "news_button_label"?: string; "news_button_link"?: string; "skill_loop"?: Array<{ "author_mode"?: boolean; "skill_image"?: CmsAsset | null; "skill_title"?: string; "skill_desc"?: string; "author_name"?: string; }>; "profile_image"?: CmsAsset | null; "profile_name"?: string; "profile_desc"?: string; "profile_experience_loop"?: Array<{ "experience_title"?: string; "experience_desc"?: string; }>; "picture"?: CmsAsset | null; "name"?: string; "role"?: string; "desc"?: string; "skill_label"?: string; "skill_loop"?: Array<{ "skill_name"?: string; }>; "bio_header"?: string; "bio_image"?: CmsAsset | null; "bio_content"?: string; "overview_title"?: string; "overview_desc"?: string; ""?: Record<string, any>; "social_media_loop"?: Array<{ "social_media"?: string; "social_media_link"?: string; }>; }>[]; "blog": CmsEntry<{ "news_content"?: string; "selected_news_taxonomy"?: CmsTerm | null; }>[]; };
+  type Taxonomy = { "news_taxonomy": Array<Record<string, any> & {  }>; };
 }
