@@ -12,7 +12,7 @@ import { COLORS } from '../taxonomies/Terms';
 
 interface Entry {
   id: string; site: string; title: string; slug: string; blueprint: string; status: string; order: number | null; updatedAt: string;
-  canEdit: boolean; canDelete: boolean; canPublish: boolean; siblingCount: number; children?: Entry[];
+  canEdit: boolean; canDelete: boolean; canPublish: boolean; siblingCount: number; localized: boolean; children?: Entry[];
 }
 interface Data {
   collection: { handle: string; title: string; structured: boolean; orderable: boolean }; entries: Entry[]; sites: { handle: string; name: string }[];
@@ -196,7 +196,7 @@ export function Entries({ cp, handle }: { cp: string; handle: string }) {
     cp, handle, statuses: d.statuses, orderable, selected, bulk,
     toggle: (id) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id])),
     duplicate: (id) => act('entry-duplicate', { id }, 'Entry duplicated.'),
-    askDelete: (e) => { setAllLocales(true); setDel(e); },
+    askDelete: (e) => { setAllLocales(!e.localized); setDel(e); }, // versi bahasa lain: default hapus bahasa itu saja
     openMenu: (e, en) => { if (!en.canEdit && !en.canDelete) return; e.preventDefault(); e.stopPropagation(); setMenu({ en, x: e.clientX - 20, y: e.clientY + 10 }); },
     reorder: (id, position, parentId) => {
       setD({ ...d, entries: reposition(d.entries, id, position, parentId, filter) });
@@ -292,8 +292,8 @@ export function Entries({ cp, handle }: { cp: string; handle: string }) {
       <Modal open={!!del} onClose={() => setDel(null)} className="min-w-[26rem]">
         <div className="space-y-4">
           <Heading className="text-lg">Delete this entry?</Heading>
-          <Text>This cannot be undone.</Text>
-          {del && del.siblingCount > 0 && <Checkbox label="Also delete its other language versions" description={`${del.siblingCount} other entries`} checked={allLocales} onChange={setAllLocales} />}
+          <Text>{del && del.siblingCount > 0 && !allLocales ? `Only the ${del.site} version will be deleted. ` : ''}This cannot be undone.</Text>
+          {del && del.siblingCount > 0 && <Checkbox label="Delete all language versions" description={`${del.siblingCount} other entries`} checked={allLocales} onChange={setAllLocales} />}
           <ModalActions>
             <Button variant="filled" onClick={() => setDel(null)}>Cancel</Button>
             <Button variant="danger" onClick={() => { const id = del!.id; setDel(null); act('entry-delete', { id, deleteLocales: allLocales }, 'Entry deleted.'); }}>Delete</Button>

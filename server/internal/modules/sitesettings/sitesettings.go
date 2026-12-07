@@ -94,6 +94,7 @@ func Register(mux *http.ServeMux, a *web.App) {
 		}
 		st.Errors = validate(st)
 		if len(st.Errors) > 0 {
+			w.WriteHeader(http.StatusUnprocessableEntity) // Turbo discards 200 form responses; errors would never show
 			render(a, w, r, st)
 			return
 		}
@@ -105,8 +106,11 @@ func Register(mux *http.ServeMux, a *web.App) {
 		schema, _ := json.Marshal(nonNilBlocks(st.SchemaBlocks))
 		integrations, _ := json.Marshal(map[string]any{"ga_enabled": st.GaEnabled, "ga_measurement_id": nullable(st.GaMeasurementID), "gsc_enabled": st.GscEnabled, "gsc_verification_code": nullable(st.GscVerificationCode)})
 		ensureRow(a)
-		a.DB.Exec(`UPDATE site_settings SET robots_txt=?,llms_txt=?,llms_config=?,`+"`schema`"+`=?,integrations=?,updated_at=? ORDER BY id LIMIT 1`,
-			nullable(st.RobotsTxt), nullable(st.LlmsTxt), string(llmsConfig), string(schema), string(integrations), web.Now())
+		if _, err := a.DB.Exec(`UPDATE site_settings SET robots_txt=?,llms_txt=?,llms_config=?,`+"`schema`"+`=?,integrations=?,updated_at=? ORDER BY id LIMIT 1`,
+			nullable(st.RobotsTxt), nullable(st.LlmsTxt), string(llmsConfig), string(schema), string(integrations), web.Now()); err != nil {
+			http.Error(w, "Save failed: "+err.Error(), 500)
+			return
+		}
 		activitylog.Record(a, web.CurrentUser(r).ID, "updated", "site_setting", "", "site settings", nil)
 		web.Flash(w, "Site settings saved.")
 		http.Redirect(w, r, a.CP("/site-settings?q="+or(r.FormValue("q"), "robots")), http.StatusFound)
@@ -157,8 +161,9 @@ func render(a *web.App, w http.ResponseWriter, r *http.Request, st State) {
 	}
 	var container string
 	a.DB.QueryRow(`SELECT handle FROM asset_containers ORDER BY handle LIMIT 1`).Scan(&container)
-	a.Render(w, r, "sitesettings/index.html", map[string]any{"State": st, "Tab": or(r.FormValue("q"), "robots"), "Collections": titled("collections"), "Taxonomies": titled("taxonomies"),
-		"Opts": map[string]any{"appName": appName(), "appUrl": appURL(), "assetContainer": container, "schemaTypes": SchemaTypes}})
+	cols, taxs := titled("collections"), titled("taxonomies")
+	a.Render(w, r, "sitesettings/index.html", map[string]any{"State": st, "Tab": or(r.FormValue("q"), "robots"), "Collections": cols, "Taxonomies": taxs,
+		"Opts": map[string]any{"collections": cols, "taxonomies": taxs, "appName": appName(), "appUrl": appURL(), "assetContainer": container, "schemaTypes": SchemaTypes}})
 }
 
 func str(v any) string { s, _ := v.(string); return s }

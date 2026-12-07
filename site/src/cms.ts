@@ -20,6 +20,8 @@ export const api = (table: string) => {
   cache.set(table, { at: Date.now(), rows });
   return rows;
 };
+// = /api/site-settings: JSON-LD schema blocks + integrations (GA / Search Console) untuk <head>.
+export const siteSettings = (): Promise<{ schema?: Row[]; integrations?: Row }> => fetch(`${base}/api/site-settings`).then((r) => r.json()).catch(() => ({}));
 export const json = (v: unknown) => (typeof v === 'string' ? JSON.parse(v) : v ?? {});
 // = Entry::dropDisabledRows di source: baris replicator dengan _enabled off dibuang (rekursif, semua modul) dan key _enabled-nya dihapus,
 // jadi template tidak perlu menyaring sendiri. Baris tanpa _enabled dianggap aktif.

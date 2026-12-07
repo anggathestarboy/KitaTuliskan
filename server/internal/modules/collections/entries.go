@@ -26,6 +26,7 @@ type listEntry struct {
 	CanDeleteAll bool         `json:"canDeleteAll"`
 	CanPublish   bool         `json:"canPublish"`
 	SiblingCount int          `json:"siblingCount"`
+	Localized    bool         `json:"localized"` // bukan versi bahasa utama (punya origin)
 	Children     []*listEntry `json:"children,omitempty"`
 	e            *entry
 }
@@ -123,7 +124,7 @@ func (m *mod) registerEntries(mux *http.ServeMux) {
 		items := make([]*listEntry, 0, len(entries))
 		for _, e := range entries {
 			le := &listEntry{ID: e.ID, Site: e.Site, Title: e.title(), Slug: e.Slug, Blueprint: e.Blueprint, Status: e.Status, Order: e.Order,
-				UpdatedAt: iso(e.UpdatedAt), CanEdit: e.canEdit(u), CanDelete: e.canDelete(u), CanPublish: canPublish(u, c.Handle, e), e: e}
+				UpdatedAt: iso(e.UpdatedAt), CanEdit: e.canEdit(u), CanDelete: e.canDelete(u), CanPublish: canPublish(u, c.Handle, e), Localized: e.Origin != "", e: e}
 			le.CanDeleteAll = le.CanDelete
 			for _, s := range fam[keyOf[e.ID]] {
 				if s.id == e.ID {

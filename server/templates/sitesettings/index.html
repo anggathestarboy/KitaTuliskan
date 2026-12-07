@@ -9,7 +9,8 @@ window.siteSettings = function (st, opts, tab) {
     picker: {open: false, block: null, path: '', folders: [], files: [], loading: false},
     // history.state milik Turbo (restorationIdentifier) harus dipertahankan; replaceState(null) membuat Turbo mengabaikan entri ini saat Back.
     init() { this.$watch('tab', t => history.replaceState(history.state, '', '?q=' + t)); },
-    payload() { const {errors, picker, opts, tab, ...rest} = this; return JSON.stringify(rest); },
+    // {...this} on Alpine's merged scope proxy is always {} (no getOwnPropertyDescriptor trap); its toJSON collapses it properly.
+    payload() { const {errors, picker, opts, tab, sidebar, ...rest} = JSON.parse(JSON.stringify(this)); return JSON.stringify(rest); },
     tabCls(t) { return this.tab === t ? 'border-zinc-800 font-medium text-zinc-900 dark:border-zinc-100 dark:text-zinc-100' : 'border-transparent text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300'; },
     toggleAll(list, all) { const h = all.map(x => x.handle); this[list] = this[list].length === h.length ? [] : h; },
     fillDefaultRobots() { this.robotsTxt = 'User-agent: *\nAllow: /\nSitemap: ' + this.opts.appUrl + '/sitemap.xml'; },
@@ -55,12 +56,12 @@ window.siteSettings = function (st, opts, tab) {
     <div x-show="tab==='llms'" x-cloak class="space-y-6">
       <div class="space-y-4 rounded-lg border border-zinc-200 p-4 dark:border-white/10">
         <div class="space-y-2 text-sm">
-          <div class="mb-1 flex items-center justify-between"><label class="font-medium text-zinc-800 dark:text-white">Select Collections</label>{{template "button" (dict "Label" "Select / Deselect all" "Size" "sm" "Attrs" (safe `@click="toggleAll('llmsCollections', collections)"`))}}</div>
+          <div class="mb-1 flex items-center justify-between"><label class="font-medium text-zinc-800 dark:text-white">Select Collections</label>{{template "button" (dict "Label" "Select / Deselect all" "Size" "sm" "Attrs" (safe `@click="toggleAll('llmsCollections', opts.collections)"`))}}</div>
           <div class="space-y-2">{{range .Collections}}<label class="flex items-center gap-2"><input type="checkbox" value="{{.handle}}" x-model="llmsCollections" class="size-4 rounded border-zinc-300 dark:border-zinc-600 dark:bg-zinc-700">{{.title}}</label>{{else}}<p class="text-zinc-500">No collections yet.</p>{{end}}</div>
           {{template "subheading" "Published entries from these collections will be listed in llms.txt."}}
         </div>
         <div class="space-y-2 text-sm">
-          <div class="mb-1 flex items-center justify-between"><label class="font-medium text-zinc-800 dark:text-white">Select Taxonomies</label>{{template "button" (dict "Label" "Select / Deselect all" "Size" "sm" "Attrs" (safe `@click="toggleAll('llmsTaxonomies', taxonomies)"`))}}</div>
+          <div class="mb-1 flex items-center justify-between"><label class="font-medium text-zinc-800 dark:text-white">Select Taxonomies</label>{{template "button" (dict "Label" "Select / Deselect all" "Size" "sm" "Attrs" (safe `@click="toggleAll('llmsTaxonomies', opts.taxonomies)"`))}}</div>
           <div class="space-y-2">{{range .Taxonomies}}<label class="flex items-center gap-2"><input type="checkbox" value="{{.handle}}" x-model="llmsTaxonomies" class="size-4 rounded border-zinc-300 dark:border-zinc-600 dark:bg-zinc-700">{{.title}}</label>{{else}}<p class="text-zinc-500">No taxonomies yet.</p>{{end}}</div>
           {{template "subheading" "Terms from these taxonomies will be listed in llms.txt."}}
         </div>
