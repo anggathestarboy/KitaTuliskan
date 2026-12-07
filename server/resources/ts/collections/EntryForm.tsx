@@ -1,11 +1,11 @@
 // Padanan EntryForm + entry-form.blade.php (+ partials/sidebar-fields): konten (tab → section → field, SEO, Schema) di kiri,
 // panel Save/Cancel + Visit + bahasa + Title/Slug/Parent/Order/Date/Status + tab "sidebar" blueprint di kanan.
-// Semua edit di memori; hanya Save (Ctrl/Cmd+S) yang menyimpan. Live Preview (render template Blade) ada di Astro, bukan di sini.
+// Semua edit di memori; hanya Save (Ctrl/Cmd+S) yang menyimpan. Live Preview: tiap perubahan dikirim ke /api/preview (preview.go); halaman preview dirender Astro.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { type Asset } from '../media/api';
 import { AssetPicker, type PickerState } from '../navigation/AssetPicker';
 import { ApiError, type ContentData, type Field, call, slug as slugify, visit } from '../navigation/api';
-import { assetIds, put, strip, withUids } from '../navigation/Content';
+import { assetIds, dropErrors, put, strip, withUids } from '../navigation/Content';
 import { type Bag, type Env, FieldView, Locked, visible } from '../navigation/Fields';
 import { Radio, useToasts } from '../shared/flux';
 import { Button, Icon, Input, Select, Text, Toasts, cn } from '../shared/ui';
@@ -92,6 +92,18 @@ export function EntryForm({ cp, handle, id, site }: { cp: string; handle: string
     return () => removeEventListener('keydown', k);
   }, []);
 
+  // Live Preview (= refreshPreviewCache di updated()): state yang belum disimpan dikirim ke server tiap field berubah; halaman preview polling versinya.
+  const previewUrl = cd?.collection.livePreview ? cd.entry.previewUrl : undefined;
+  useEffect(() => {
+    if (!cd || !previewUrl) return;
+    const t = setTimeout(() => {
+      call(`${base}/api/preview/${encodeURIComponent(handle)}/${previewUrl.split('/').pop()}`, {
+        id, site: cd.activeSite, origin: cd.entry.origin ?? '', blueprint: cd.entry.blueprint, title, slug, status, date, order: order === '' ? null : Number(order), data: strip(data),
+      }).catch(() => {});
+    }, 300);
+    return () => clearTimeout(t);
+  }, [data, title, slug, status, date, order]);
+
   if (loadError) return <p className="text-sm font-medium text-red-500 dark:text-red-400">{loadError}</p>;
   if (!cd || !seo) return null;
 
@@ -99,7 +111,7 @@ export function EntryForm({ cp, handle, id, site }: { cp: string; handle: string
   const clear = (k: string) => setErrors((e) => { const { [k]: _, ...rest } = e; return rest; });
   const env: Env = {
     cd, errors, assets,
-    set: (path, v) => { setData((d) => put(d, path, v) as Bag); clear(path.join('.')); },
+    set: (path, v) => { setData((d) => put(d, path, v) as Bag); setErrors((e) => dropErrors(e, path)); },
     pickAssets: (f, path, ids) => setPicker({
       container: String(f.options ?? ''), max: f.max_items ?? null, validation: f.validation ?? '', selected: ids.map((x) => assets[x]).filter(Boolean),
       ok: (picked, got) => { setAssets((a) => ({ ...a, ...Object.fromEntries(got.map((x) => [x.id, x])) })); env.set(path, picked); },

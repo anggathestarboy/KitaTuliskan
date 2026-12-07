@@ -2,12 +2,96 @@
 {{define "title"}}Security{{end}}
 {{define "content"}}{{template "settings" (merge . "Heading" "Security" "Subheading" "Update password, two-factor authentication and passkeys" "Items" (list "/settings/profile" "Profile" "/settings/security" "Security" "/settings/appearance" "Appearance"))}}{{end}}
 {{define "settings-body"}}
+<script>
+// WebAuthn native (Chrome 129+, Firefox 119+, Safari 18.4+): options JSON dari server → navigator.credentials.create → toJSON() balik ke server.
+window.passkeyRegister = (url) => ({
+  name: '', error: '', busy: false,
+  async add() {
+    this.error = '';
+    if (!window.PublicKeyCredential?.parseCreationOptionsFromJSON) { this.error = 'This browser does not support passkeys. Update it or use another browser.'; return; }
+    this.busy = true;
+    try {
+      const o = await fetch(url + '/options', {method: 'POST'});
+      if (!o.ok || !o.headers.get('content-type')?.includes('json')) { location.reload(); return; } // konfirmasi password kedaluwarsa
+      const opts = await o.json();
+      if (opts.error) throw new Error(opts.error);
+      const cred = await navigator.credentials.create({publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(opts.publicKey)});
+      const r = await fetch(url + '?' + new URLSearchParams({name: this.name}), {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(cred.toJSON())});
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || 'Passkey could not be added.');
+      window.Turbo.visit(d.redirect, {action: 'replace'});
+    } catch (e) {
+      this.error = e.name === 'NotAllowedError' ? 'Passkey creation was cancelled.' : e.name === 'InvalidStateError' ? 'This device already has a passkey for your account.' : e.message;
+    } finally { this.busy = false; }
+  },
+});
+</script>
 <form method="post" action="/settings/security/password" class="my-6 space-y-6">
   {{template "field" (dict "Label" "Current password" "Name" "current_password" "Type" "password" "Required" true "Autocomplete" "current-password")}}
   {{template "field" (dict "Label" "New password" "Name" "password" "Type" "password" "Required" true "Autocomplete" "new-password")}}
   {{template "field" (dict "Label" "Confirm password" "Name" "password_confirmation" "Type" "password" "Required" true "Autocomplete" "new-password")}}
   {{template "primary" "Save"}}
 </form>
-<div class="mt-10 border-t border-zinc-200 dark:border-zinc-700 pt-6"><h2 class="font-semibold">Two-factor authentication</h2><p class="text-sm text-zinc-500">Not yet available in lite (phase 2).</p></div>
-<div class="mt-10 border-t border-zinc-200 dark:border-zinc-700 pt-6"><h2 class="font-semibold">Passkeys</h2><p class="text-sm text-zinc-500">Not yet available in lite (phase 2).</p></div>
+
+{{/* ---- Two-factor (TOTP) ---- */}}
+<div class="mt-10 space-y-4 border-t border-zinc-200 pt-6 dark:border-zinc-700">
+  <div class="flex items-center gap-2">{{template "heading" "Two-factor authentication"}}{{if eq .TwoFactor "on"}}{{template "badge" (dict "Label" "Enabled" "Color" "green")}}{{else}}{{template "badge" (dict "Label" "Disabled")}}{{end}}</div>
+  {{template "subheading" "Ask for a code from an authenticator app (Google Authenticator, 1Password, Authy…) each time you log in with your password."}}
+  {{with .KeyError}}{{template "callout" (dict "Text" . "Color" "red")}}{{end}}
+
+  {{if eq .TwoFactor "off"}}
+    <form method="post" action="/settings/security/2fa/enable">{{template "primary" "Enable 2FA"}}</form>
+  {{else if eq .TwoFactor "pending"}}
+    <div class="space-y-4 rounded-lg border border-zinc-200 p-4 dark:border-zinc-700">
+      <p class="text-sm">Scan this QR code with your authenticator app, then enter the 6-digit code it shows.</p>
+      {{with .QR}}<img src="{{.}}" alt="Two-factor QR code" class="size-72 max-w-full rounded-lg bg-white [image-rendering:pixelated]">{{end}}
+      <p class="text-sm text-zinc-500">Or enter this setup key manually: <code class="select-all rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-xs text-zinc-800 dark:bg-zinc-700 dark:text-zinc-100">{{.SetupKey}}</code></p>
+      <form method="post" action="/settings/security/2fa/confirm" class="flex items-end gap-2">
+        <div class="flex-1">{{template "field" (dict "Label" "Authentication code" "Name" "code" "Required" true "Autocomplete" "one-time-code" "Placeholder" "123456" "Attrs" (safe `inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" autofocus`))}}</div>
+        {{template "primary" "Confirm"}}
+      </form>
+      <form method="post" action="/settings/security/2fa/disable">{{template "button" (dict "Label" "Cancel setup" "Size" "sm" "Type" "submit")}}</form>
+    </div>
+  {{else}}
+    {{with .RecoveryCodes}}
+    <div class="space-y-3 rounded-lg border border-amber-300 bg-amber-50 p-4 dark:border-amber-500/40 dark:bg-amber-500/10">
+      <p class="text-sm font-medium">Save these recovery codes somewhere safe. Each can be used once if you lose your device. They won't be shown again.</p>
+      <pre class="select-all rounded bg-white p-3 font-mono text-sm leading-7 text-zinc-800 dark:bg-zinc-900 dark:text-zinc-100">{{range .}}{{.}}
+{{end}}</pre>
+    </div>
+    {{end}}
+    <div class="flex flex-wrap gap-2">
+      <form method="post" action="/settings/security/2fa/recovery-codes">{{template "button" (dict "Label" "Regenerate recovery codes" "Size" "sm" "Type" "submit")}}</form>
+      <form method="post" action="/settings/security/2fa/disable" onsubmit="return confirm('Disable two-factor authentication?')">{{template "button" (dict "Label" "Disable 2FA" "Size" "sm" "Variant" "danger" "Type" "submit")}}</form>
+    </div>
+  {{end}}
+</div>
+
+{{/* ---- Passkeys ---- */}}
+<div class="mt-10 space-y-4 border-t border-zinc-200 pt-6 dark:border-zinc-700" x-data="passkeyRegister({{json .PasskeyURL}})">
+  {{template "heading" "Passkeys"}}
+  {{template "subheading" "Sign in without a password using your fingerprint, face, screen lock or a security key. Passkeys can't be phished and skip the two-factor code."}}
+  {{if .Passkeys}}
+  <ul class="divide-y divide-zinc-200 rounded-lg border border-zinc-200 text-sm dark:divide-zinc-700 dark:border-zinc-700">
+    {{range .Passkeys}}
+    <li class="flex items-center justify-between gap-3 px-4 py-3" x-data="{edit:false}">
+      <div x-show="!edit" class="min-w-0"><p class="truncate font-medium">{{.Name}}</p><p class="text-xs text-zinc-500">Added {{.Created}} · {{if .LastUsed}}Last used {{.LastUsed}}{{else}}Never used{{end}}</p></div>
+      <form x-show="edit" x-cloak method="post" action="/settings/security/passkeys/{{.ID}}/rename" class="flex flex-1 gap-2">
+        <input name="name" value="{{.Name}}" maxlength="255" required class="h-8 flex-1 rounded-lg border border-zinc-200 bg-white px-2 text-sm dark:border-zinc-600 dark:bg-zinc-700">
+        {{template "button" (dict "Label" "Save" "Size" "sm" "Variant" "primary" "Type" "submit")}}
+      </form>
+      <div class="flex shrink-0 gap-2">
+        {{template "button" (dict "Label" "Rename" "Size" "sm" "Attrs" (safe `@click="edit=!edit"`))}}
+        <form method="post" action="/settings/security/passkeys/{{.ID}}/delete" onsubmit="return confirm('Remove this passkey?')">{{template "button" (dict "Label" "Remove" "Size" "sm" "Variant" "danger" "Type" "submit")}}</form>
+      </div>
+    </li>
+    {{end}}
+  </ul>
+  {{else}}<p class="text-sm text-zinc-500">No passkeys yet.</p>{{end}}
+  <div class="flex items-end gap-2">
+    <div class="flex-1">{{template "field" (dict "Label" "Passkey name" "Placeholder" "e.g. MacBook Touch ID" "Attrs" (safe `x-model="name" maxlength="255"`))}}</div>
+    {{template "button" (dict "Label" "Add passkey" "Variant" "primary" "Attrs" (safe `@click="add()" :disabled="busy"`))}}
+  </div>
+  <p x-show="error" x-text="error" x-cloak class="text-sm text-red-500"></p>
+</div>
 {{end}}

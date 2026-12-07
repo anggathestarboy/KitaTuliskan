@@ -8,7 +8,7 @@
 // shortcut: filter di memori dari /api/{table} (cukup untuk build statis skala kecil), pindah ke query SQL bila data besar.
 // Field "assets" di-resolve jadi objek (= AssetMeta): data.image.url / .alt / .width / .height / .loading / .title / .mime_type ...
 // max_items 1 → satu objek (data.image.url), selain itu array (data.gallery.map(i => i.url)). Hanya container disk public.
-// shortcut: link "entry::{id}" di data belum di-resolve (source: resolveLinkFields).
+// Field "link" bernilai "entry::{id}" di-resolve jadi path entry versi site yang dirender; tidak ada / belum published → "#".
 const base = import.meta.env.CMS_URL ?? 'http://localhost:8000';
 type Row = Record<string, any>;
 // SSR: data harus live. Cache hanya 2 detik supaya beberapa pemanggilan dalam satu render tidak mengulang fetch.
@@ -20,7 +20,12 @@ export const api = (table: string) => {
   cache.set(table, { at: Date.now(), rows });
   return rows;
 };
+// = /api/site-settings: JSON-LD schema blocks + integrations (GA / Search Console) untuk <head>.
+export const siteSettings = (): Promise<{ schema?: Row[]; integrations?: Row }> => fetch(`${base}/api/site-settings`).then((r) => r.json()).catch(() => ({}));
 export const json = (v: unknown) => (typeof v === 'string' ? JSON.parse(v) : v ?? {});
+// = Entry::dropDisabledRows di source: baris replicator dengan _enabled off dibuang (rekursif, semua modul) dan key _enabled-nya dihapus,
+// jadi template tidak perlu menyaring sendiri. Baris tanpa _enabled dianggap aktif.
+const live = (v: any): any => Array.isArray(v) ? v.filter((r) => r?._enabled ?? true).map(live) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([k]) => k !== '_enabled').map(([k, x]) => [k, live(x)])) : v;
 
 export type Entry = Row & { id: string; site: string; slug: string; uri: string; collection: string; blueprint: string; data: Row };
 type Options = { site?: string; where?: Row; sort?: string | string[]; random?: boolean; limit?: number; related?: Entry | string };
@@ -46,41 +51,61 @@ const originSite = async () => (await sites())[0]?.handle;
 export const blueprint = async (handle: string) => (await api('blueprints')).find((b) => b.handle === handle);
 const fieldsOf = async (ns: string) => json((await api('blueprints')).find((b) => b.namespace === ns)?.data).fields ?? [];
 
-// = resolveAssetFields: id asset → objek asset, rekursif ke dalam replicator.
-async function resolveAssets(data: Row, fields: Row[]): Promise<Row> {
-  const assets = (await api('assets')) as Row[];
+// term taxonomy siap pakai: field data diratakan (t.title), t.data tetap ada.
+const term = (t: Row): Row => { const data = live(json(t.data)); return { ...data, ...t, data }; };
+
+// = resolveAssetFields + resolveLinkFields: id asset / term taxonomy → objek, link entry → path, rekursif ke dalam replicator (max_items 1 → satu objek, selain itu array).
+async function resolveAssets(data: Row, fields: Row[], site?: string): Promise<Row> {
+  const assets = (await api('assets')) as Row[], terms = (await api('taxonomy_terms')) as Row[], entries = (await api('entries')) as Entry[], allSites = await sites();
+  const link = (id: string) => {
+    const target = entries.find((e) => e.id === id), key = target?.origin_id ?? id;
+    const own = site ? entries.find((e) => e.site === site && (e.origin_id ?? e.id) === key) : target; // /api/entries hanya berisi yang published
+    return own ? '/' + pathOf(own, allSites) : '#';
+  };
   const walk = (d: Row, fs: Row[]): Row => {
     d = { ...d };
     for (const f of fs) {
       if (f.type === 'replicator') d[f.handle] = ([d[f.handle] ?? []].flat() as Row[]).map((row) => walk(row, f.replicator_fields ?? []));
-      else if (f.type === 'assets') {
+      else if (f.type === 'taxonomy') {
+        const found = [d[f.handle] ?? []].flat().map((id: unknown) => terms.find((t) => String(t.id) === String(id))).filter(Boolean).map((t) => term(t!));
+        d[f.handle] = f.max_items == null || f.max_items > 1 ? found : found[0] ?? null;
+      } else if (f.type === 'assets') {
         const ids = (Array.isArray(d[f.handle]) ? d[f.handle] : []).map(Number);
         const found = ids.map((id: number) => assets.find((a) => a.id === id)).filter(Boolean);
         d[f.handle] = f.max_items == null || f.max_items > 1 ? found : found[0] ?? null;
-      }
+      } else if (f.type === 'link' && String(d[f.handle] ?? '').startsWith('entry::')) d[f.handle] = link(d[f.handle].slice(7));
     }
     return d;
   };
-  return walk(data, fields);
+  return walk(live(data), fields);
 }
 
 // data entry siap pakai di template: JSON ter-parse + field assets ter-resolve.
-export const entryData = async (e: Row): Promise<Row> => resolveAssets(json(e.data), json((await blueprint(e.blueprint))?.data).fields ?? []);
+export const entryData = async (e: Row): Promise<Row> => resolveAssets(json(e.data), json((await blueprint(e.blueprint))?.data).fields ?? [], e.site);
+
+// SEO tools entry (kolom seo): objek siap pakai, meta_featured_image di-resolve jadi satu objek asset (atau null). Juga diratakan ke item collection: item.meta_title.
+// meta_author (id user) diganti nama dari /api/authors; id aslinya di meta_author_id.
+export const entrySeo = async (e: Row): Promise<Row> => {
+  const seo = await resolveAssets(json(e.seo), [{ handle: 'meta_featured_image', type: 'assets', max_items: 1 }]);
+  const id = seo.meta_author ?? '';
+  return { ...seo, meta_author: id ? ((await api('authors')) as Row[]).find((a) => a.id === id)?.name ?? '' : '', meta_author_id: id };
+};
 
 // @collection: hanya entry published (/api/entries sudah memfilternya).
 export async function collection(handle: string, o: Options = {}): Promise<Entry[]> {
-  let rows = await Promise.all((await api('entries')).filter((e) => e.collection === handle).map(async (e) => { const data = await entryData(e); return { ...data, ...e, url: '/' + (await entryPath(e)), data }; })); // field data diratakan: e.title (kolom menang bila bentrok), e.data.title tetap ada
+  let rows = await Promise.all((await api('entries')).filter((e) => e.collection === handle).map(async (e) => { const data = await entryData(e), seo = await entrySeo(e); return { ...seo, ...data, ...e, seo, url: '/' + (await entryPath(e)), data }; })); // field data & seo diratakan: e.title / e.meta_title (kolom menang bila bentrok), e.data.title dan e.seo.meta_title tetap ada
   if (o.related) {
     const rel = typeof o.related === 'string' ? rows.find((e) => e.id === o.related) : o.related;
     const taxFields = json((await blueprint(rel?.blueprint))?.data).fields?.filter((f: Row) => f.type === 'taxonomy').map((f: Row) => f.handle) ?? [];
-    const ids = new Set(taxFields.flatMap((h: string) => [rel?.data?.[h] ?? []].flat()));
-    rows = rows.filter((e) => e.id !== rel?.id && taxFields.some((h: string) => [e.data[h] ?? []].flat().some((t: unknown) => ids.has(t))));
+    const idOf = (t: any) => String(t?.id ?? t);
+    const ids = new Set(taxFields.flatMap((h: string) => [rel?.data?.[h] ?? []].flat().map(idOf)));
+    rows = rows.filter((e) => e.id !== rel?.id && taxFields.some((h: string) => [e.data[h] ?? []].flat().some((t: unknown) => ids.has(idOf(t)))));
   }
   return query(rows, { ...o, sort: o.random || o.sort ? o.sort : ['order', 'date:desc'] }) as Entry[];
 }
 
 export async function taxonomy(handle: string, o: Options = {}): Promise<Row[]> {
-  return query((await api('taxonomy_terms')).filter((t) => t.taxonomy === handle).map((t) => { const data = json(t.data); return { ...data, ...t, data }; }), o); // diratakan: t.title / t.news_label, t.data.title tetap ada
+  return query((await api('taxonomy_terms')).filter((t) => t.taxonomy === handle).map((t) => { return term(t); }), o); // diratakan: t.title / t.news_label, t.data.title tetap ada
 }
 
 // @global: field non-localizable selalu dari site asal; localizable/replicator memakai nilai site sendiri bila terisi.
@@ -92,7 +117,7 @@ export async function globalSet(handle: string, o: { site?: string } = {}): Prom
   if (!first) return null;
   const data = json(first.data), own = site !== origin ? pick(site) : undefined, fields = await fieldsOf(`globals.${handle}`);
   if (own) for (const f of fields) if ((f.type === 'replicator' || f.localizable) && json(own.data)[f.handle]) data[f.handle] = json(own.data)[f.handle];
-  return resolveAssets(data, fields);
+  return resolveAssets(data, fields, site);
 }
 
 // @navigation: mode blueprint → objek nilai field; mode lama → daftar item. locale NULL bila hanya satu site.
@@ -105,7 +130,7 @@ export async function navigation(handle: string, o: { site?: string } = {}): Pro
   if (Array.isArray(data)) return data;
   const fields = await fieldsOf(`navigations.${handle}`);
   if (own) for (const f of fields) if (f.localizable && json(own.tree)[f.handle] !== undefined) data[f.handle] = json(own.tree)[f.handle];
-  return resolveAssets(data, fields);
+  return resolveAssets(data, fields, site);
 }
 
 // Semua yang dibutuhkan template, format fitur.handle.field: global.global_sidebar.site_image.url, navigation.header.menu_loop,
@@ -133,7 +158,22 @@ export async function context(siteHandle?: string) {
 export const formAction = (handle: string) => `${base}/!/forms/${handle}`;
 
 // Path publik entry = prefix path URL site + entry.uri (uri homepage "" atau "/").
-export const entryPath = async (e: Entry) => {
-  const site = (await sites()).find((s) => s.handle === e.site);
-  return [new URL(site?.url || '/', 'http://x').pathname, e.uri].join('/').split('/').filter(Boolean).join('/');
+export const entryPath = async (e: Entry) => pathOf(e, await sites());
+function pathOf(e: Entry, all: Row[]) {
+  const site = all.find((s) => s.handle === e.site);
+  // order 1 = homepage (uri ""), apa pun isi kolom uri yang bisa basi; selain itu uri kosong yang basi (bekas homepage) jatuh ke slug.
+  const uri = Number(e.order) === 1 ? '' : (e.uri ?? '').replace(/^\/+$/, '') || e.slug;
+  return [new URL(site?.url || '/', 'http://x').pathname, uri].join('/').split('/').filter(Boolean).join('/');
+}
+
+// Versi bahasa entry yang sudah published (satu origin-family: origin_id ?? id), termasuk entry itu sendiri → [{ site, path }].
+export const translations = async (e: Row) => {
+  const key = e.origin_id ?? e.id;
+  return Promise.all(((await api('entries')) as Row[]).filter((x) => (x.origin_id ?? x.id) === key).map(async (x) => ({ site: x.site as string, path: '/' + (await entryPath(x as Entry)) })));
 };
+
+// Payload live preview dari Go (route admin): cookie sesi CMS dari request diteruskan, jadi tanpa login = null (404), seperti PreviewController di belakang auth.
+export async function previewPayload(token: string, cookie: string): Promise<Row | null> {
+  const r = await fetch(`${base}/${import.meta.env.CMS_ROUTE ?? 'admin-panel'}/collections/api/preview/${encodeURIComponent(token)}`, { headers: { cookie }, redirect: 'manual' }).catch(() => null);
+  return r?.ok ? r.json() : null;
+}

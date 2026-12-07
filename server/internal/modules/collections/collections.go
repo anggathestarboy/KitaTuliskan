@@ -1,7 +1,7 @@
 // Package collections = app/Modules/Collections: CollectionManager (daftar + modal), EntryManager (daftar/tree entry),
 // EntryForm (form entry), CollectionTreeService, EntryUrlResolver, entries:publish-scheduled, dan SitemapSyncer.
 // UI = React island (resources/ts/collections); data lewat JSON API di /collections/api (lihat API.md).
-// Live preview dan PageController publik tidak ada di sini (dirender Astro).
+// Live preview: state form disimpan di preview.go, dirender Astro (site/src/pages/preview). PageController publik juga di Astro.
 package collections
 
 import (
@@ -172,6 +172,7 @@ func Register(mux *http.ServeMux, a *web.App) {
 	m.registerManager(mux)
 	m.registerEntries(mux)
 	m.registerForm(mux)
+	m.registerPreview(mux)
 	m.startScheduler()
 }
 
@@ -186,13 +187,16 @@ func (m *mod) registerManager(mux *http.ServeMux) {
 			return
 		}
 		defer rows.Close()
+		u := web.CurrentUser(r)
+		canConfigure := u.Can("configure collections")
 		list := []colOut{}
 		for rows.Next() {
-			if c, e := scanCol(rows); e == nil {
+			// configure collections tetap melihat semua: Settings/Delete hanya bisa diakses dari daftar ini.
+			if c, e := scanCol(rows); e == nil && (canConfigure || u.Can("view "+c.Handle+" entries")) {
 				list = append(list, m.out(c))
 			}
 		}
-		navigation.Reply(w, map[string]any{"collections": list, "canConfigure": web.CurrentUser(r).Can("configure collections"), "sites": navigation.Sites(a)}, rows.Err())
+		navigation.Reply(w, map[string]any{"collections": list, "canConfigure": canConfigure, "sites": navigation.Sites(a)}, rows.Err())
 	})
 
 	a.Admin(mux, "POST /collections/api/save", func(w http.ResponseWriter, r *http.Request) {
@@ -286,6 +290,12 @@ func (m *mod) registerManager(mux *http.ServeMux) {
 				_, err = a.DB.Exec(`INSERT INTO collections(handle,title,settings,created_at,updated_at) VALUES(?,?,?,?,?)`, handle, title, string(raw), web.Now(), web.Now())
 			} else {
 				_, err = a.DB.Exec(`UPDATE collections SET title=?, settings=?, updated_at=? WHERE id=?`, title, string(raw), web.Now(), in.ID)
+			}
+			if err == nil && old != nil { // route bisa berubah
+				var c *col
+				if c, err = m.col(handle); err == nil {
+					m.resyncURIs(c)
+				}
 			}
 			if err == nil {
 				m.log(r, action, "collection", "collection '"+title+"'")

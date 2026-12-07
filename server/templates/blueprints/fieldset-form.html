@@ -8,6 +8,7 @@
     <a href="{{.CP}}/fieldsets" class="text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-white">← Fieldsets</a>
     <h1 class="mt-5 text-lg font-semibold">{{if .State.ID}}Edit fieldset{{else}}New fieldset{{end}}</h1>
   </div>
+  {{template "fe-summary"}}
 
   <form x-ref="form" method="post" action="{{.CP}}/fieldsets/save" class="space-y-6">
     <input type="hidden" name="state" :value="payload()">
@@ -16,7 +17,7 @@
     <div class="space-y-3">
       {{template "fe-toolbar" (dict "AddLabel" "Add field" "AddAttrs" (safe `@click="addField('main', '')"`))}}
       {{template "fe-err" "'fields'"}}
-      <div class="min-h-6 space-y-3" @dragover.prevent="hoverTop(null, 'main', '')" @drop.prevent="endDrag()">
+      <div x-flip class="min-h-6 space-y-3" @dragover.prevent="hoverTop(null, 'main', '')" @drop.prevent="endDrag()">
         <template x-for="f0 in fields" :key="f0._uid">
           {{template "field-editor" (dict "Depth" 0 "F" "f0" "S" "fields" "P" "('fields.'+fields.indexOf(f0))" "Top" true "TabX" "'main'" "SecX" "''")}}
         </template>

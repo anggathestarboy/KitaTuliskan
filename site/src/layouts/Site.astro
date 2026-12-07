@@ -1,9 +1,15 @@
 ---
 // = <x-layouts::site.layout>: membungkus tiap halaman. Title: SEO entry → heading/title → nama site.
+// Live preview (pages/preview/[token].astro) mengisi previewVersion → PreviewBar (status + polling + toggle device) ikut dirender.
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
-import { json } from '../cms';
-const { site, data, entry, global } = Astro.locals;
+import PreviewBar from '../components/PreviewBar.astro';
+import { json, siteSettings } from '../cms';
+import '../styles/global.css';
+const { previewVersion } = Astro.locals;
+const { schema = [], integrations: integ } = await siteSettings();
+const ga = integ?.ga_enabled && previewVersion === undefined ? integ.ga_measurement_id : null; // jangan hitung kunjungan live preview
+const gsc = integ?.gsc_enabled ? integ.gsc_verification_code : null;
 const title = json(entry.seo).meta_title || data.heading || data.title || global.site_settings?.site_name || site?.name || 'Draft CMS Lite';
 ---
 
@@ -12,10 +18,24 @@ const title = json(entry.seo).meta_title || data.heading || data.title || global
       <meta charset="utf-8" />
       <meta name="viewport" content="width=device-width" />
       <title>{title}</title>
+      {gsc && <meta name="google-site-verification" content={gsc} />}
+      {schema.map((s) => <script type="application/ld+json" set:html={JSON.stringify(s).replace(/</g, '\\u003c')} />)}
+      {ga && <script async src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(ga)}`} />}
+      {ga && (
+         <script is:inline define:vars={{ ga }}>
+            window.dataLayer = window.dataLayer || [];
+            window.gtag = function () { dataLayer.push(arguments); };
+            gtag('js', new Date());
+            gtag('config', ga);
+         </script>
+      )}
    </head>
-   <body style="font-family:system-ui;margin:0;display:flex;flex-direction:column;min-height:100vh">
-      <Header />
-      <div style="flex:1"><slot /></div>
-      <Footer />
+   <body class="m-0 font-sans">
+      <div id="cms-preview-frame" class="flex min-h-screen flex-col overflow-x-hidden">
+         <Header />
+         <main class="flex-1"><slot /></main>
+         <Footer />
+      </div>
+      {previewVersion !== undefined && <PreviewBar />}
    </body>
 </html>

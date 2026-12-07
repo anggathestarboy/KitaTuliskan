@@ -4,7 +4,9 @@ package auth
 
 import (
 	"database/sql"
+	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -21,8 +23,8 @@ func Register(mux *http.ServeMux, a *web.App) {
 	mux.HandleFunc("GET "+cp("/login"), a.Guest(func(w http.ResponseWriter, r *http.Request) { a.Render(w, r, "auth/login.html", nil) }))
 	mux.HandleFunc("POST "+cp("/login"), a.Guest(func(w http.ResponseWriter, r *http.Request) {
 		var id, hash, name string
-		var banned sql.NullString
-		err := a.DB.QueryRow(`SELECT id,password,banned_at,name FROM users WHERE email=?`, strings.ToLower(r.FormValue("email"))).Scan(&id, &hash, &banned, &name)
+		var banned, twoFA sql.NullString
+		err := a.DB.QueryRow(`SELECT id,password,banned_at,name,two_factor_confirmed_at FROM users WHERE email=?`, strings.ToLower(r.FormValue("email"))).Scan(&id, &hash, &banned, &name, &twoFA)
 		if err != nil || bcrypt.CompareHashAndPassword([]byte(hash), []byte(r.FormValue("password"))) != nil {
 			if err != nil {
 				id = ""
@@ -43,10 +45,18 @@ func Register(mux *http.ServeMux, a *web.App) {
 			a.Render(w, r, "auth/login.html", map[string]any{"Error": "Your account has been banned.", "Email": r.FormValue("email")})
 			return
 		}
+		if twoFA.Valid { // password benar tapi belum login: lanjut ke challenge TOTP / recovery code
+			tok := web.Token()
+			cacheSet(a, "2fa:"+tok, id+":0", 5*time.Minute)
+			http.SetCookie(w, &http.Cookie{Name: pendingCookie, Value: tok, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: 300, Secure: secure()})
+			http.Redirect(w, r, cp("/two-factor-challenge"), http.StatusFound)
+			return
+		}
 		a.Login(w, r, id)
 		activitylog.RecordProps(a, id, "logged_in", "user", id, name+" logged in", nil, map[string]any{"ip": activitylog.IP(r)})
 		http.Redirect(w, r, cp("/dashboard"), http.StatusFound)
 	}))
+	registerTwoFactor(mux, a)
 	mux.HandleFunc("POST "+cp("/logout"), func(w http.ResponseWriter, r *http.Request) {
 		if u := web.CurrentUser(r); u != nil {
 			activitylog.RecordProps(a, u.ID, "logged_out", "user", u.ID, u.Name+" logged out", nil, map[string]any{"ip": activitylog.IP(r)})
@@ -57,8 +67,10 @@ func Register(mux *http.ServeMux, a *web.App) {
 
 	mux.HandleFunc("GET "+cp("/forgot-password"), a.Guest(func(w http.ResponseWriter, r *http.Request) { a.Render(w, r, "auth/forgot-password.html", nil) }))
 	mux.HandleFunc("POST "+cp("/forgot-password"), a.Guest(func(w http.ResponseWriter, r *http.Request) {
-		SendResetLink(a, strings.ToLower(r.FormValue("email")))
-		a.Render(w, r, "auth/forgot-password.html", map[string]any{"Status": "A reset link will be sent if the account exists."})
+		SendResetLink(a, strings.ToLower(strings.TrimSpace(r.FormValue("email"))))
+		web.Flash(w, "A reset link will be sent if the account exists.")
+		http.Redirect(w, r, cp("/forgot-password"), http.StatusFound) // Turbo menolak respons form 200
+
 	}))
 	mux.HandleFunc("GET "+cp("/reset-password/{token}"), a.Guest(func(w http.ResponseWriter, r *http.Request) {
 		a.Render(w, r, "auth/reset-password.html", map[string]any{"Token": r.PathValue("token"), "Email": r.URL.Query().Get("email")})
@@ -115,8 +127,14 @@ func Register(mux *http.ServeMux, a *web.App) {
 			a.Render(w, r, "auth/confirm-password.html", map[string]any{"Error": "The password is incorrect."})
 			return
 		}
-		http.SetCookie(w, &http.Cookie{Name: "pw_confirmed", Value: "1", Path: "/", HttpOnly: true, MaxAge: 3 * 3600})
-		http.Redirect(w, r, r.URL.Query().Get("next"), http.StatusFound)
+		if c, err := r.Cookie("session"); err == nil {
+			cacheSet(a, "pwconfirm:"+c.Value, "1", 3*time.Hour)
+		}
+		next := r.URL.Query().Get("next")
+		if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.HasPrefix(next, "/\\") { // cegah open redirect
+			next = cp("/dashboard")
+		}
+		http.Redirect(w, r, next, http.StatusFound)
 	}))
 
 	// routes/settings.php — tanpa prefix CMS, seperti source.
@@ -156,13 +174,13 @@ func Register(mux *http.ServeMux, a *web.App) {
 		a.DB.Exec(`DELETE FROM users WHERE id=?`, u.ID)
 		http.Redirect(w, r, cp("/login"), http.StatusFound)
 	}))
-	mux.HandleFunc("GET /settings/security", a.Auth(a.ConfirmPassword(func(w http.ResponseWriter, r *http.Request) { a.Render(w, r, "auth/security.html", nil) })))
+	mux.HandleFunc("GET /settings/security", a.Auth(a.ConfirmPassword(func(w http.ResponseWriter, r *http.Request) { securityPage(a, w, r, "") })))
 	mux.HandleFunc("POST /settings/security/password", a.Auth(a.ConfirmPassword(func(w http.ResponseWriter, r *http.Request) {
 		u := web.CurrentUser(r)
 		pw := r.FormValue("password")
 		if !CheckPassword(a.DB, u.ID, r.FormValue("current_password")) || len(pw) < 8 || pw != r.FormValue("password_confirmation") {
 			w.WriteHeader(http.StatusUnprocessableEntity)
-			a.Render(w, r, "auth/security.html", map[string]any{"Error": "Current password wrong, or new password invalid (min 8, must match)."})
+			securityPage(a, w, r, "Current password wrong, or new password invalid (min 8, must match).")
 			return
 		}
 		hash, _ := bcrypt.GenerateFromPassword([]byte(pw), 12)
@@ -175,15 +193,24 @@ func Register(mux *http.ServeMux, a *web.App) {
 
 // SendResetLink = Password::sendResetLink(): token baru + email. Dipakai "Forgot password" dan aksi admin di modul Users.
 func SendResetLink(a *web.App, email string) {
+	var n int
+	if a.DB.QueryRow(`SELECT COUNT(*) FROM users WHERE email=?`, email).Scan(&n); n == 0 {
+		return // jangan kirim email ke alamat yang tidak terdaftar
+	}
 	tok := web.Token()
 	a.DB.Exec(`REPLACE INTO password_reset_tokens(email,token,created_at) VALUES(?,?,?)`, email, tok, web.Now())
-	mail.Send(email, "Reset Password Notification", "Reset your password: "+os.Getenv("APP_URL")+a.CP("/reset-password/")+tok+"?email="+email+"\nThis link expires in 60 minutes.")
+	link := strings.TrimRight(os.Getenv("APP_URL"), "/") + a.CP("/reset-password/") + tok + "?email=" + url.QueryEscape(email)
+	if err := mail.Send(email, "Reset Password Notification", "Reset your password: "+link+"\nThis link expires in 60 minutes."); err != nil {
+		log.Println("mail: reset link to", email, "failed:", err)
+	}
 }
 
 func SendVerification(a *web.App, id, email string) {
 	tok := web.Token()
 	a.DB.Exec(`REPLACE INTO cache(cache.key,value,expiration) VALUES(?,?,?)`, "verify:"+id, tok, time.Now().Add(time.Hour).Unix())
-	mail.Send(email, "Verify Email Address", "Click to verify: "+os.Getenv("APP_URL")+a.CP("/verify-email/")+id+"/"+tok)
+	if err := mail.Send(email, "Verify Email Address", "Click to verify: "+os.Getenv("APP_URL")+a.CP("/verify-email/")+id+"/"+tok); err != nil {
+		log.Println("mail: verification to", email, "failed:", err)
+	}
 }
 
 func CheckPassword(db *sql.DB, userID, pw string) bool {

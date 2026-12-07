@@ -3,8 +3,11 @@ package sites
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
+
+	"github.com/go-sql-driver/mysql"
 
 	"draftcms-lite/internal/web"
 )
@@ -80,7 +83,11 @@ func Register(mux *http.ServeMux, a *web.App) {
 		if r.PathValue("id") == web.Itoa(originID()) {
 			web.Flash(w, "The origin site cannot be deleted.")
 		} else if _, err := a.DB.Exec("DELETE FROM sites WHERE id=?", r.PathValue("id")); err != nil {
-			web.Flash(w, err.Error())
+			if me := (*mysql.MySQLError)(nil); errors.As(err, &me) && me.Number == 1451 { // FK: baris lain masih merujuk site ini
+				web.Flash(w, "This site cannot be deleted because it is still used by other data.")
+			} else {
+				web.Flash(w, err.Error())
+			}
 		} else {
 			web.Flash(w, "Site deleted.")
 		}
