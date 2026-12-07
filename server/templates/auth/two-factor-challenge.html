@@ -1,0 +1,17 @@
+{{template "auth" .}}
+{{define "title"}}Two-factor authentication{{end}}
+{{define "subtitle"}}{{if .Recovery}}Enter one of your emergency recovery codes{{else}}Enter the 6-digit code from your authenticator app{{end}}{{end}}
+{{define "content"}}
+<form method="post" action="{{.CP}}/two-factor-challenge" class="space-y-5">
+  {{if .Recovery}}
+  {{template "field" (dict "Label" "Recovery code" "Name" "recovery_code" "Required" true "Autocomplete" "off" "Placeholder" "abcde-12345" "Attrs" (safe `autofocus`))}}
+  {{else}}
+  {{template "field" (dict "Label" "Authentication code" "Name" "code" "Required" true "Autocomplete" "one-time-code" "Placeholder" "123456" "Attrs" (safe `inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" autofocus`))}}
+  {{end}}
+  {{template "btn" "Continue"}}
+</form>
+<p class="mt-6 text-center text-sm text-zinc-500">
+  {{if .Recovery}}<a href="{{.CP}}/two-factor-challenge" class="underline">Use an authentication code</a>{{else}}<a href="{{.CP}}/two-factor-challenge?recovery" class="underline">Use a recovery code</a>{{end}}
+  · <a href="{{.CP}}/login" class="underline">Back to log in</a>
+</p>
+{{end}}

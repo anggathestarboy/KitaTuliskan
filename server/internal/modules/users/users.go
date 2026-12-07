@@ -153,7 +153,7 @@ func registerUsers(mux *http.ServeMux, a *web.App) {
 			list = append(list, x)
 		}
 		reply(w, map[string]any{"users": list, "me": u.ID, "canCreate": u.Can("create users"), "canEdit": u.Can("edit users"),
-			"canReset": u.Can("send password reset"), "canBan": u.Can("ban users"), "canDelete": u.Can("delete users")}, rows.Err())
+			"canReset": u.Can("send password reset"), "canResetTwoFactor": u.IsSuper(), "canBan": u.Can("ban users"), "canDelete": u.Can("delete users")}, rows.Err())
 	})
 
 	// self-protection = UserManager: tidak bisa hapus/ban/unban diri sendiri; bulk melewati akun sendiri.
@@ -276,6 +276,20 @@ func registerUsers(mux *http.ServeMux, a *web.App) {
 		}
 		auth.SendResetLink(a, strings.ToLower(email))
 		activitylog.Record(a, u.ID, "password_reset_sent", "user", b.ID, u.Name+" sent a password reset link to '"+n+"'", nil)
+		reply(w, nil, nil)
+	})
+
+	// Reset 2FA + passkeys untuk user yang kehilangan perangkat dan recovery code (super admin saja).
+	api(a, mux, "POST /users/api/reset-2fa", func(u *web.User, w http.ResponseWriter, r *http.Request) {
+		var b struct{ ID string }
+		if !in(w, r, &b) {
+			return
+		}
+		if !u.IsSuper() {
+			reply(w, nil, forbidden)
+			return
+		}
+		auth.AdminResetTwoFactor(a, u.ID, b.ID)
 		reply(w, nil, nil)
 	})
 

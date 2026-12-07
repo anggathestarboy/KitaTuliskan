@@ -12,6 +12,7 @@ import (
 	"html/template"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -344,8 +345,20 @@ var funcs = template.FuncMap{
 // ConfirmPassword = middleware 'password.confirm' (3 jam, seperti Laravel).
 func (a *App) ConfirmPassword(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, err := r.Cookie("pw_confirmed"); err != nil {
-			http.Redirect(w, r, a.CP("/user/confirm-password?next="+r.URL.Path), http.StatusFound)
+		// Konfirmasi disimpan server-side per session (bukan cookie yang bisa dipalsukan), berlaku 3 jam.
+		var n int
+		if c, err := r.Cookie("session"); err == nil {
+			a.DB.QueryRow(`SELECT COUNT(*) FROM cache WHERE cache.key=? AND expiration>?`, "pwconfirm:"+c.Value, time.Now().Unix()).Scan(&n)
+		}
+		if n == 0 {
+			next := r.URL.Path
+			if r.Method != http.MethodGet { // POST tidak bisa diulang lewat redirect; kembali ke halaman asal
+				next = "/"
+				if ref, err := url.Parse(r.Referer()); err == nil && ref.Path != "" {
+					next = ref.Path
+				}
+			}
+			http.Redirect(w, r, a.CP("/user/confirm-password?next="+url.QueryEscape(next)), http.StatusFound)
 			return
 		}
 		next(w, r)

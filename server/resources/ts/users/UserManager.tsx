@@ -6,7 +6,7 @@ import { call, visit } from '../navigation/api';
 import { dash, icons, ListHeader, TableCard } from './parts';
 
 interface User { id: string; name: string; email: string; banned: boolean; roles: string[]; groups: string[] }
-interface Data { users: User[]; me: string; canCreate: boolean; canEdit: boolean; canReset: boolean; canBan: boolean; canDelete: boolean }
+interface Data { users: User[]; me: string; canCreate: boolean; canEdit: boolean; canReset: boolean; canResetTwoFactor: boolean; canBan: boolean; canDelete: boolean }
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const box = 'rounded border-zinc-300 dark:border-zinc-600';
@@ -51,6 +51,7 @@ export function UserManager({ cp }: { cp: string }) {
     return [
       d.canEdit && { label: 'Edit', run: () => visit(`${cp}/users/${u.id}`) },
       d.canReset && { label: 'Send password reset', run: () => run('reset', { id: u.id }, SENT) },
+      d.canResetTwoFactor && { label: 'Reset two-factor & passkeys', run: () => confirm(`Turn off two-factor and remove all passkeys for ${u.name}?`) && run('reset-2fa', { id: u.id }, 'Two-factor authentication reset.') },
       !self && d.canBan && { label: u.banned ? 'Unban' : 'Ban', run: () => run('ban', { id: u.id, ban: !u.banned }, u.banned ? 'User unbanned.' : 'User banned.') },
       !self && d.canDelete && { label: 'Delete', danger: true, run: () => setDel(u.id) },
     ].filter(Boolean) as MenuAction[];
@@ -104,6 +105,7 @@ export function UserManager({ cp }: { cp: string }) {
                         <Menu trigger={<Button variant="ghost" icon="ellipsis-vertical" aria-label="Actions" />}>
                           {d.canEdit && <MenuItem icon="pencil" onClick={() => visit(`${cp}/users/${u.id}`)}>Edit</MenuItem>}
                           {d.canReset && <MenuItem icon="key" onClick={() => run('reset', { id: u.id }, SENT)}>Send password reset</MenuItem>}
+                          {d.canResetTwoFactor && <MenuItem icon="key" onClick={() => confirm(`Turn off two-factor and remove all passkeys for ${u.name}?`) && run('reset-2fa', { id: u.id }, 'Two-factor authentication reset.')}>Reset two-factor & passkeys</MenuItem>}
                           {!self && d.canBan && (u.banned
                             ? <MenuItem icon="arrow-path" onClick={() => run('ban', { id: u.id, ban: false }, 'User unbanned.')}>Unban</MenuItem>
                             : <MenuItem icon="hand-raised" onClick={() => run('ban', { id: u.id, ban: true }, 'User banned.')}>Ban</MenuItem>)}

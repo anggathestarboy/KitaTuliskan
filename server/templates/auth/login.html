@@ -3,10 +3,36 @@
 {{define "subtitle"}}Enter your email and password below to log in{{end}}
 {{define "content"}}
 <form method="post" action="{{.CP}}/login" class="space-y-5">
-  {{template "field" (dict "Label" "Email address" "Name" "email" "Type" "email" "Value" .Email "Required" true "Autocomplete" "email" "Placeholder" "email@example.com")}}
+  {{template "field" (dict "Label" "Email address" "Name" "email" "Type" "email" "Value" .Email "Required" true "Autocomplete" "username webauthn" "Placeholder" "email@example.com")}}
   <div>{{template "field" (dict "Label" "Password" "Name" "password" "Type" "password" "Required" true "Autocomplete" "current-password" "Placeholder" "Password")}}
   <a href="{{.CP}}/forgot-password" class="mt-1 block text-right text-xs text-zinc-500 hover:underline">Forgot your password?</a></div>
   <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="remember" class="rounded"> Remember me</label>
   {{template "btn" "Log in"}}
 </form>
+<div class="my-5 flex items-center gap-3 text-xs text-zinc-400"><span class="h-px flex-1 bg-zinc-200 dark:bg-zinc-700"></span>or<span class="h-px flex-1 bg-zinc-200 dark:bg-zinc-700"></span></div>
+<button type="button" id="passkey-login" class="inline-flex h-10 w-full items-center justify-center rounded-lg border border-zinc-200 bg-white px-4 text-sm font-medium text-zinc-800 shadow-xs hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-700 dark:text-white dark:hover:bg-zinc-600">Sign in with a passkey</button>
+<p id="passkey-error" class="mt-3 hidden text-center text-sm text-red-500"></p>
+<script>
+// Login passkey: tombol (modal browser) + conditional UI (passkey muncul di autofill kolom email). Keduanya memakai endpoint yang sama.
+(() => {
+  const cp = {{.CP}}, btn = document.getElementById('passkey-login'), err = document.getElementById('passkey-error');
+  const show = (m) => { err.textContent = m; err.classList.remove('hidden'); };
+  const PKC = window.PublicKeyCredential;
+  if (!PKC?.parseRequestOptionsFromJSON) { btn.disabled = true; btn.title = 'This browser does not support passkeys'; return; }
+  let ctrl;
+  async function signIn(mediation) {
+    ctrl?.abort(); ctrl = new AbortController();
+    const o = await fetch(cp + '/passkeys/login/options', {method: 'POST'}).then((r) => r.json());
+    if (o.error) throw new Error(o.error);
+    const cred = await navigator.credentials.get({publicKey: PKC.parseRequestOptionsFromJSON(o.publicKey), mediation, signal: ctrl.signal});
+    const r = await fetch(cp + '/passkeys/login', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(cred.toJSON())});
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'Passkey sign-in failed.');
+    window.Turbo.visit(d.redirect, {action: 'replace'});
+  }
+  const fail = (e) => { if (e.name !== 'AbortError' && e.name !== 'NotAllowedError') show(e.message); };
+  btn.onclick = () => { err.classList.add('hidden'); signIn('optional').catch(fail); };
+  PKC.isConditionalMediationAvailable?.().then((ok) => ok && signIn('conditional').catch(fail));
+})();
+</script>
 {{end}}
