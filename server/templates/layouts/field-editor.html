@@ -38,7 +38,7 @@
 
   <div x-show="!{{$f}}._c" x-cloak>
     <div class="mb-6 mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
-      <div :class="{{$f}}.type === 'fieldset' ? '' : 'sm:col-span-2'">{{template "fe-label" "Type"}}
+      <div :class="['fieldset','content_block'].includes({{$f}}.type) ? '' : 'sm:col-span-2'">{{template "fe-label" "Type"}}
         <select x-model="{{$f}}.type" @change="typeChanged({{$f}})" class="{{template "fe-cls"}}"><template x-for="t in ed.fieldtypes" :key="t.Value"><option :value="t.Value" x-text="t.Label" :selected="t.Value === {{$f}}.type"></option></template></select>
       </div>
 
@@ -50,7 +50,10 @@
           <p x-show="!lk.fieldsets.length" class="mt-1 block text-xs text-zinc-500">No fieldsets yet — create one in the Fieldsets manager first.</p>
         </div>
       </template>
-      <template x-if="{{$f}}.type !== 'fieldset'">
+      <template x-if="{{$f}}.type === 'content_block'">
+        <div class="self-end"><p class="text-xs text-zinc-500">Editors add, order and fill blocks on the content itself.</p>{{template "fe-err" (print $p "+'.options'")}}</div>
+      </template>
+      <template x-if="!['fieldset','content_block'].includes({{$f}}.type)">
         <div class="contents">
           <div>{{template "fe-label" "Label"}}<input x-model="{{$f}}.display" placeholder="Title" class="{{template "fe-cls"}}">{{template "fe-err" (print $p "+'.display'")}}</div>
           <div>
@@ -116,7 +119,7 @@
       </div>
     </template>
 
-    <template x-if="{{$f}}.type !== 'fieldset'">
+    <template x-if="!['fieldset','content_block'].includes({{$f}}.type)">
       <div>
         <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <div>{{template "fe-label" "Placeholder"}}
@@ -173,8 +176,8 @@
 {{/* field-builder-js: fungsi Alpine fieldBuilder(state, lookups, editorLists, extra) = HasFieldBuilder + BlueprintForm (tabs/sections). */}}
 {{define "field-builder-js"}}<script>
 window.fieldBuilder = function (st, lk, ed, extra) {
-  const NO_PLACEHOLDER = ['toggle','date','replicator','assets','fieldset','taxonomy','author'];
-  const NO_DEFAULT = ['replicator','assets','link','fieldset','taxonomy','author'];
+  const NO_PLACEHOLDER = ['toggle','date','replicator','assets','fieldset','taxonomy','author','content_block'];
+  const NO_DEFAULT = ['replicator','assets','link','fieldset','taxonomy','author','content_block'];
   const KEEP_OPTIONS = ['select','radio','checkbox','assets','link','fieldset','taxonomy'];
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   return {
@@ -205,13 +208,14 @@ window.fieldBuilder = function (st, lk, ed, extra) {
       if (NO_PLACEHOLDER.includes(f.type)) f.placeholder = '';
       if (f.type !== 'replicator') f.replicator_fields = [];
       if (!KEEP_OPTIONS.includes(f.type)) f.options = '';
+      if (f.type === 'content_block') { f.handle = ''; f.display = ''; }
     },
     condChanged(f) { if (f.condition_mode === 'always') { f.condition_field = ''; f.condition_operator = 'equals'; f.condition_value = ''; } },
     noPlaceholder(t) { return NO_PLACEHOLDER.includes(t); },
     noDefault(t) { return NO_DEFAULT.includes(t); },
     opts(f) { return (f.options || '').split(',').map(s => s.trim()).filter(Boolean); },
     typeLabel(t) { return (this.ed.fieldtypes.find(x => x.Value === t) || {Label: t}).Label; },
-    title(f) { return f.type === 'fieldset' ? (f.options || 'Untitled field') : (f.display || f.handle || 'Untitled field'); },
+    title(f) { return f.type === 'content_block' ? 'Content Blocks' : f.type === 'fieldset' ? (f.options || 'Untitled field') : (f.display || f.handle || 'Untitled field'); },
     inUse(h) { let n = 0; this.walk(this.fields, f => { if (f.type === 'fieldset' && f.options === h) n++; }); return n > 0; },
     groupFields(tab, section) { return this.fields.filter(f => (f.tab || 'main') === tab && (f.section || '') === section); },
     slug(s) { return (s || '').toLowerCase().replace(/[^a-z\s_]/g, '').trim().replace(/\s+/g, '_').replace(/_+/g, '_'); },

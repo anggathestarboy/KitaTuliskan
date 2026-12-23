@@ -22,6 +22,7 @@ function fieldType(f) {
     case 'assets': return f.max_items == null || f.max_items > 1 ? 'CmsAsset[]' : 'CmsAsset | null';
     case 'replicator': return `Array<{ ${props(f.replicator_fields)} }>`;
     case 'fieldset': return 'Record<string, any>';
+    case 'content_block': return 'Array<Record<string, any>>';
     default: return 'string'; // text, textarea, markdown, bard, date, select, radio, link, author
   }
 }

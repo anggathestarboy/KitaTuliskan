@@ -7,6 +7,7 @@ import { Checkbox } from '../shared/flux';
 import { Button, Icon, Input, Select, cn } from '../shared/ui';
 import { type ContentData, type Field } from './api';
 import { Bard, PROSE } from './Bard';
+import { BlocksField } from './Blocks';
 import { SortList } from './SortList';
 
 export type Path = (string | number)[];
@@ -22,6 +23,9 @@ export interface Env {
 }
 
 export const uid = () => crypto.randomUUID();
+
+// Sub-field satu baris replicator / content_block.
+export const rowFields = (f: Field, row: Bag): Field[] => (f.blocks ? f.blocks[String(row._type)]?.fields ?? [] : f.replicator_fields ?? []);
 
 // = fillFieldsData($fields, null): baris baru berisi nilai bawaan tiap field.
 export function blank(fields: Field[]): Bag {
@@ -95,7 +99,7 @@ const opts = (f: Field) => (Array.isArray(f.options) ? f.options : []);
 
 export const area = 'block w-full resize-y rounded-lg border border-zinc-200 border-b-zinc-300/80 bg-white p-3 text-base text-zinc-700 shadow-xs placeholder-zinc-400 sm:text-sm dark:border-white/10 dark:bg-white/10 dark:text-zinc-300 dark:placeholder-zinc-400 dark:shadow-none';
 
-function Switch({ on, onChange, title }: { on: boolean; onChange: (v: boolean) => void; title?: string }) {
+export function Switch({ on, onChange, title }: { on: boolean; onChange: (v: boolean) => void; title?: string }) {
   return (
     <button type="button" role="switch" aria-checked={on} title={title} onClick={() => onChange(!on)}
       className={cn('relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors', on ? 'bg-[var(--color-accent)]' : 'bg-zinc-200 dark:bg-white/15')}>
@@ -148,7 +152,8 @@ export function FieldView({ f, path, value, env }: { f: Field; path: Path; value
     case 'textarea':
     case 'markdown': return <Wrap f={f} err={err}><textarea rows={4} placeholder={ph} className={area} value={s(value)} onChange={(e) => put(e.target.value)} /></Wrap>;
     case 'bard': return <Wrap f={f} err={err}><Bard f={f} value={s(value)} onChange={put} container={cd.bardContainer} pickMedia={env.pickMedia} /></Wrap>;
-    case 'replicator': return <ReplicatorField f={f} path={path} rows={Array.isArray(value) ? (value as Bag[]) : []} err={err} env={env} />;
+    case 'replicator': if (f.blocks) return <BlocksField f={f} path={path} rows={Array.isArray(value) ? (value as Bag[]) : []} err={err} env={env} />;
+      return <ReplicatorField f={f} path={path} rows={Array.isArray(value) ? (value as Bag[]) : []} err={err} env={env} />;
     case 'link': return <LinkField f={f} value={s(value)} err={err} put={put} env={env} />;
     case 'taxonomy': return <TaxonomyField f={f} value={value} err={err} put={put} env={env} />;
     case 'assets': return <AssetsField f={f} path={path} value={value} err={err} env={env} />;

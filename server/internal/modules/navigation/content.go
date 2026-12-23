@@ -108,11 +108,62 @@ func expandFieldsets(a *web.App, fields []map[string]any, seen []string) []map[s
 			}
 			f["replicator_fields"] = sub
 			out = append(out, f)
+		case "content_block":
+			// = ContentBlock::expandField: diedit/divalidasi/disimpan sebagai replicator yang tiap barisnya memilih satu block ("_type").
+			f["type"], f["blocks"] = "replicator", contentBlocks(a)
+			out = append(out, f)
 		default:
 			out = append(out, f)
 		}
 	}
 	return out
+}
+
+// contentBlocks: handle → {id, name, fields}.
+func contentBlocks(a *web.App) map[string]any {
+	out := map[string]any{}
+	rows, err := a.DB.Query(`SELECT id,name,handle,fields FROM content_blocks`)
+	if err != nil {
+		return out
+	}
+	type block struct {
+		id           int64
+		name, handle string
+		raw          []byte
+	}
+	var list []block
+	for rows.Next() {
+		var b block
+		rows.Scan(&b.id, &b.name, &b.handle, &b.raw)
+		list = append(list, b)
+	}
+	rows.Close()
+	for _, b := range list {
+		var fields []map[string]any
+		json.Unmarshal(b.raw, &fields)
+		if fields = expandFieldsets(a, fields, nil); fields == nil {
+			fields = []map[string]any{}
+		}
+		out[b.handle] = map[string]any{"id": b.id, "name": b.name, "fields": fields}
+	}
+	return out
+}
+
+// rowFields = sub-field satu baris replicator / content_block.
+func rowFields(f, row map[string]any) []map[string]any {
+	blocks, ok := f["blocks"].(map[string]any)
+	if !ok {
+		return subfields(f)
+	}
+	b, _ := blocks[str(row["_type"])].(map[string]any)
+	fields, _ := b["fields"].([]map[string]any)
+	return fields
+}
+
+// unknownBlock: baris content_block yang block-nya sudah tidak ada.
+func unknownBlock(f, row map[string]any) bool {
+	blocks, ok := f["blocks"].(map[string]any)
+	return ok && blocks[str(row["_type"])] == nil
 }
 
 func blueprintOf(a *web.App, n navRow) *bp {
@@ -302,7 +353,13 @@ func fill(fields []map[string]any, existing map[string]any) map[string]any {
 			src, _ := existing[h].([]any)
 			for _, r := range src {
 				rm, _ := r.(map[string]any)
-				row := fill(subfields(f), rm)
+				if unknownBlock(f, rm) {
+					continue
+				}
+				row := fill(rowFields(f, rm), rm)
+				if f["blocks"] != nil {
+					row["_type"] = rm["_type"]
+				}
 				row["_enabled"] = true // baris replicator bisa dimatikan; bawaannya aktif
 				if en, ok := rm["_enabled"]; ok {
 					row["_enabled"] = en
@@ -362,7 +419,7 @@ func localizeLinks(a *web.App, data map[string]any, fields []map[string]any, sit
 			rows, _ := data[h].([]any)
 			for _, r := range rows {
 				if rm, ok := r.(map[string]any); ok {
-					localizeLinks(a, rm, subfields(f), site)
+					localizeLinks(a, rm, rowFields(f, rm), site)
 				}
 			}
 		case "link":
@@ -617,7 +674,14 @@ func (c *chk) check(fields []map[string]any, vals map[string]any, prefix string)
 						c.fail(fmt.Sprintf("%s.%d", key, i), fmt.Sprintf("The %s field must be an array.", label))
 						continue
 					}
-					row := c.check(subfields(f), rm, fmt.Sprintf("%s.%d.", key, i))
+					if unknownBlock(f, rm) {
+						c.fail(fmt.Sprintf("%s.%d._type", key, i), fmt.Sprintf("The selected %s is invalid.", label))
+						continue
+					}
+					row := c.check(rowFields(f, rm), rm, fmt.Sprintf("%s.%d.", key, i))
+					if f["blocks"] != nil {
+						row["_type"] = rm["_type"]
+					}
 					en, ok := rm["_enabled"]
 					if !ok || !isBool(en) {
 						en = true

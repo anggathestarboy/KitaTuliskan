@@ -18,3 +18,5 @@ declare const global: Cms.Global;
 declare const navigation: Cms.Navigation;
 declare const collection: App.Locals['collection'] & Cms.Collection;
 declare const taxonomy: App.Locals['taxonomy'] & Cms.Taxonomy;
+declare const content: Record<string, any>; // hanya di components/blocks
+declare const Content: typeof import('./components/Content.astro').default;

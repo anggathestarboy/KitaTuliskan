@@ -17,14 +17,14 @@ import (
 type Option struct{ Value, Label string }
 
 var Fieldtypes = []Option{{"text", "Text"}, {"textarea", "Textarea"}, {"markdown", "Markdown"}, {"bard", "Bard (rich text)"}, {"number", "Number"}, {"toggle", "Toggle"}, {"date", "Date"},
-	{"select", "Select"}, {"radio", "Radio"}, {"checkbox", "Checkbox"}, {"replicator", "Replicator"}, {"assets", "Assets"}, {"link", "Link"}, {"fieldset", "Fieldset"}, {"taxonomy", "Taxonomy"}, {"author", "Author"}}
+	{"select", "Select"}, {"radio", "Radio"}, {"checkbox", "Checkbox"}, {"replicator", "Replicator"}, {"assets", "Assets"}, {"link", "Link"}, {"fieldset", "Fieldset"}, {"taxonomy", "Taxonomy"}, {"author", "Author"}, {"content_block", "Content Block"}}
 var ConditionOperators = []Option{{"equals", "equals"}, {"not", "not"}, {"contains", "contains"}, {"contains_any", "contains any"}, {"strict", "==="}}
 var BardToolbarButtons = []Option{{"bold", "Bold"}, {"italic", "Italic"}, {"underline", "Underline"}, {"strike", "Strikethrough"}, {"h1", "Heading 1"}, {"h2", "Heading 2"}, {"h3", "Heading 3"},
 	{"h4", "Heading 4"}, {"h5", "Heading 5"}, {"h6", "Heading 6"}, {"bulletlist", "Bulleted list"}, {"orderedlist", "Numbered list"}, {"blockquote", "Blockquote"}, {"link", "Link"}, {"image", "Image"}}
 
 var optionBasedTypes = []string{"select", "radio", "checkbox"}
-var noPlaceholderTypes = []string{"toggle", "date", "replicator", "assets", "fieldset", "taxonomy", "author"}
-var noDefaultTypes = []string{"replicator", "assets", "link", "fieldset", "taxonomy", "author"}
+var noPlaceholderTypes = []string{"toggle", "date", "replicator", "assets", "fieldset", "taxonomy", "author", "content_block"}
+var noDefaultTypes = []string{"replicator", "assets", "link", "fieldset", "taxonomy", "author", "content_block"}
 var itemsTypes = []string{"assets", "checkbox", "taxonomy", "replicator"}
 var conditionModes = []string{"always", "show", "hide"}
 
@@ -126,6 +126,10 @@ func NormalizeTree(fields []Field) []Field {
 			f.Toolbar = []string{}
 		}
 		f.ReplicatorFields = NormalizeTree(f.ReplicatorFields)
+		// Field content_block tidak punya input handle/label. Handle lama dipertahankan supaya konten tersimpan tetap menempel.
+		if f.Type == "content_block" && f.Handle == "" {
+			f.Handle, f.Display = "content_blocks", "Content Blocks"
+		}
 		out[i] = f
 	}
 	return out
@@ -273,6 +277,10 @@ func ToStorage(f Field, topLevel bool) map[string]any {
 		}
 		n["replicator_fields"] = subs
 	}
+	// Tidak ada input di editor konten, jadi tidak bisa wajib/divalidasi; localizable: tiap bahasa menyusun blocknya sendiri.
+	if f.Type == "content_block" {
+		n["options"], n["required"], n["localizable"], n["validation"], n["validate_sometimes"], n["conditions"] = nil, false, true, nil, false, nil
+	}
 	if topLevel {
 		n["tab"] = f.Tab
 		n["section"] = nullable(f.Section)
@@ -411,6 +419,19 @@ func ValidateTree(fields []Field, prefix string, tabHandles []string, sectionsBy
 			}
 			if f.ConditionValue == "" {
 				set("condition_value", "Enter a value to compare against.")
+			}
+		}
+		if f.Type == "content_block" {
+			// Tanpa input handle/label, galatnya tampil di bawah select Type.
+			for _, attr := range []string{"handle", "display"} {
+				if msg, ok := errs[k(attr)]; ok {
+					delete(errs, k(attr))
+					set("options", msg)
+				}
+			}
+			// Hanya level teratas blueprint yang mengirim tab; baris block tidak divalidasi di tempat lain.
+			if len(tabHandles) == 0 {
+				set("options", "Content Block can only be a top-level blueprint field, not inside a replicator or fieldset.")
 			}
 		}
 		opt := strings.TrimSpace(string(f.Options))

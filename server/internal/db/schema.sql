@@ -102,3 +102,4 @@ CREATE TABLE IF NOT EXISTS activity_log_deletion_requests (
   expires_at TIMESTAMP NOT NULL, confirmed_at TIMESTAMP NULL, executed_at TIMESTAMP NULL, deleted_count INT UNSIGNED, created_at TIMESTAMP NULL, updated_at TIMESTAMP NULL,
   INDEX activity_log_deletion_requests_status_year_index (status, year)
 );
+CREATE TABLE IF NOT EXISTS content_blocks (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, name VARCHAR(255) NOT NULL, handle VARCHAR(255) NOT NULL, fields JSON, fields_collapsed_by_default TINYINT(1) NOT NULL DEFAULT 0, created_at TIMESTAMP NULL, updated_at TIMESTAMP NULL, UNIQUE KEY content_blocks_handle_unique (handle));

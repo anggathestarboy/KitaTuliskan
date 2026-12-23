@@ -60,10 +60,16 @@ async function resolveAssets(data: Row, fields: Row[], site?: string): Promise<R
     const own = site ? entries.find((e) => e.site === site && (e.origin_id ?? e.id) === key) : target; // /api/entries hanya berisi yang published
     return own ? '/' + pathOf(own, allSites) : '#';
   };
+  const blocks = (await api('content_blocks')) as Row[];
   const walk = (d: Row, fs: Row[]): Row => {
     d = { ...d };
     for (const f of fs) {
       if (f.type === 'replicator') d[f.handle] = ([d[f.handle] ?? []].flat() as Row[]).map((row) => walk(row, f.replicator_fields ?? []));
+      // content_block: tiap baris jadi nilai field block-nya + "component" (dirender <Content />). Baris yang block-nya sudah tidak ada dibuang.
+      else if (f.type === 'content_block') d[f.handle] = ([d[f.handle] ?? []].flat() as Row[]).flatMap(({ _type, _uid, ...row }) => {
+        const block = blocks.find((b) => b.handle === _type);
+        return block ? [{ ...walk(row, block.fields ? json(block.fields) : []), component: _type }] : [];
+      });
       else if (f.type === 'taxonomy') {
         const found = [d[f.handle] ?? []].flat().map((id: unknown) => terms.find((t) => String(t.id) === String(id))).filter(Boolean).map((t) => term(t!));
         d[f.handle] = f.max_items == null || f.max_items > 1 ? found : found[0] ?? null;
@@ -103,7 +109,14 @@ export async function collection(handle: string, o: Options = {}): Promise<Entry
 }
 
 export async function taxonomy(handle: string, o: Options = {}): Promise<Row[]> {
-  return query((await api('taxonomy_terms')).filter((t) => t.taxonomy === handle).map((t) => { return term(t); }), o); // diratakan: t.title / t.news_label, t.data.title tetap ada
+  const rows = await Promise.all((await api('taxonomy_terms')).filter((t) => t.taxonomy === handle).map(async (t) => {
+    // Hanya field content_block yang di-resolve di sini; field term lain tetap mentah.
+    const fields = (json((await blueprint(t.blueprint))?.data).fields ?? []).filter((f: Row) => f.type === 'content_block');
+    if (!fields.length) return term(t);
+    const data = await resolveAssets(json(t.data), fields, t.site);
+    return { ...data, ...t, data };
+  }));
+  return query(rows, o); // diratakan: t.title / t.news_label, t.data.title tetap ada
 }
 
 // @global: field non-localizable selalu dari site asal; localizable/replicator memakai nilai site sendiri bila terisi.

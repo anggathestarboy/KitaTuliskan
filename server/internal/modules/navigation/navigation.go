@@ -483,6 +483,24 @@ func pages(a *web.App) []map[string]string {
 	return out
 }
 
+// AddContentBlockMenu: sidebar install lama tersimpan di database, jadi item baru disisipkan sekali setelah Fieldsets
+// (role-nya sama), tanpa menyentuh sisanya.
+func AddContentBlockMenu(a *web.App) {
+	tree := structure.Load(a.DB, SidebarHandle, "navigation")
+	raw, _ := json.Marshal(tree)
+	url := a.CP("/content-block")
+	if len(tree) == 0 || strings.Contains(string(raw), `"`+url+`"`) {
+		return
+	}
+	at, roles := len(tree), []string(nil)
+	for i, it := range tree {
+		if it.URL == a.CP("/fieldsets") {
+			at, roles = i+1, it.Roles
+		}
+	}
+	structure.Save(a.DB, SidebarHandle, "navigation", slices.Insert(tree, at, structure.Item{ID: web.UUID(), Type: "internal", Title: "Content Block", URL: url, Target: "_self", Roles: roles}))
+}
+
 // SeedAdminSidebar = `php artisan admin:sidebar {--force}`: navigation "sidebar-admin" + tree default.
 // Hanya membuat bila belum ada; force = reset tree ke default. Mengembalikan true bila tree ditulis.
 func SeedAdminSidebar(a *web.App, force bool) bool {
@@ -495,7 +513,7 @@ func SeedAdminSidebar(a *web.App, force bool) bool {
 	cp := a.CP
 	items := []struct{ t, u string }{
 		{"Dashboard", cp("/dashboard")}, {"Media Library", cp("/media")}, {"Collections", cp("/collections")}, {"Pages", cp("/collections/pages")},
-		{"Taxonomies", cp("/taxonomies")}, {"Globals", cp("/globals")}, {"Blueprints", cp("/blueprints")}, {"Fieldsets", cp("/fieldsets")},
+		{"Taxonomies", cp("/taxonomies")}, {"Globals", cp("/globals")}, {"Blueprints", cp("/blueprints")}, {"Fieldsets", cp("/fieldsets")}, {"Content Block", cp("/content-block")},
 		{"Navigations", cp("/navigations")}, {"Forms", cp("/forms")}, {"Redirect Manager", cp("/redirect-manager")}, {"Sitemap Manager", cp("/sitemap")},
 		{"Sites", cp("/sites")}, {"Site Settings", cp("/site-settings")}, {"Package Updates", cp("/package-updates")}, {"Users", cp("/users")},
 		{"Roles", cp("/roles")}, {"User Groups", cp("/user-groups")}, {"Activity Log", cp("/activity-log")}, {"About Draft CMS", cp("/about")},

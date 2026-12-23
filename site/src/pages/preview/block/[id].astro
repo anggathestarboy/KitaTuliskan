@@ -1,0 +1,41 @@
+---
+// = ContentBlock PreviewController: komponen block dirender dengan isi dummy dari Go, dipakai modal "Add block".
+// Cookie sesi CMS diteruskan, jadi tanpa login = 404.
+import { experimental_AstroContainer as AstroContainer } from 'astro/container';
+import { context } from '../../../cms';
+import '../../../styles/global.css';
+
+const files = import.meta.glob('../../../components/blocks/*.astro');
+const cp = import.meta.env.CMS_ROUTE ?? 'admin-panel';
+const res = await fetch(`${import.meta.env.CMS_URL ?? 'http://localhost:8000'}/${cp}/content-block/api/preview/${encodeURIComponent(Astro.params.id ?? '')}`, {
+  headers: { cookie: Astro.request.headers.get('cookie') ?? '' }, redirect: 'manual',
+}).catch(() => null);
+const block = res?.ok ? await res.json() : null;
+const load = block && files[`../../../components/blocks/${block.handle}.astro`];
+Astro.response.headers.set('cache-control', 'no-store');
+
+let html = '', error = '';
+if (!load) Astro.response.status = 404;
+else {
+  try {
+    Object.assign(Astro.locals, await context(), { entry: { seo: {} }, data: {} });
+    const View = ((await load()) as { default: any }).default;
+    html = await (await AstroContainer.create()).renderToString(View, { props: { content: block.content }, locals: Astro.locals });
+  } catch (e) {
+    error = e instanceof Error ? e.message : String(e);
+  }
+}
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Preview</title>
+  </head>
+  <body class="m-0 bg-white">
+    {!load && <p>404 Not Found</p>}
+    {error && <p style="padding: 16px; color: #dc2626; font-family: sans-serif">This component could not be rendered: {error}</p>}
+    <Fragment set:html={html} />
+  </body>
+</html>

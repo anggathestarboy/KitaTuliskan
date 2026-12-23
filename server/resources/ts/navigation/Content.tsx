@@ -7,7 +7,7 @@ import { useToasts } from '../shared/flux';
 import { Button, Input, Toasts, cn } from '../shared/ui';
 import { AssetPicker, type PickerState } from './AssetPicker';
 import { ApiError, type ContentData, type Field, client, slug as slugify, visit } from './api';
-import { type Bag, type Env, FieldView, Locked, type Path, uid, visible } from './Fields';
+import { type Bag, type Env, FieldView, Locked, type Path, rowFields, uid, visible } from './Fields';
 
 export const put = (d: unknown, path: Path, v: unknown): unknown => {
   if (!path.length) return v;
@@ -26,7 +26,7 @@ export const dropErrors = (e: Record<string, string>, path: Path) => {
 // Setiap baris replicator butuh _uid (kunci React & editor Bard); dibuang lagi saat simpan, seperti stripRowUids.
 export function withUids(fields: Field[], data: Bag): Bag {
   const out = { ...data };
-  for (const f of fields) if (f.type === 'replicator') out[f.handle] = ((out[f.handle] as Bag[]) ?? []).map((r) => ({ _uid: uid(), ...withUids(f.replicator_fields ?? [], r) }));
+  for (const f of fields) if (f.type === 'replicator') out[f.handle] = ((out[f.handle] as Bag[]) ?? []).map((r) => ({ _uid: uid(), ...withUids(rowFields(f, r), r) }));
   return out;
 }
 export const strip = (v: unknown): unknown => Array.isArray(v) ? v.map(strip) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([k]) => k !== '_uid').map(([k, x]) => [k, strip(x)])) : v;
@@ -35,7 +35,7 @@ export function assetIds(fields: Field[], data: Bag, out: number[] = []): number
   for (const f of fields) {
     const v = data[f.handle];
     if (f.type === 'assets' && Array.isArray(v)) out.push(...v.map(Number));
-    if (f.type === 'replicator' && Array.isArray(v)) v.forEach((r) => assetIds(f.replicator_fields ?? [], r as Bag, out));
+    if (f.type === 'replicator' && Array.isArray(v)) v.forEach((r) => assetIds(rowFields(f, r as Bag), r as Bag, out));
   }
   return out;
 }

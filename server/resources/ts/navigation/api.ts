@@ -14,6 +14,7 @@ export interface Field {
   tab?: string; section?: string; options?: string[] | string; replicator_fields?: Field[]; min_items?: number | null; max_items?: number | null;
   default?: unknown; validation?: string; toolbar?: string[]; collapsed_by_default?: boolean;
   conditions?: { mode?: string; field?: string; operator?: string; value?: string } | null;
+  blocks?: Record<string, { id: number; name: string; fields: Field[] }>; // field content_block (type "replicator")
 }
 export interface Blueprint { handle: string; tabs: { handle: string; display: string; sections?: { handle: string; display: string }[] }[]; fields: Field[] }
 export interface Labelled { id: string; group: string; site: string; label: string }

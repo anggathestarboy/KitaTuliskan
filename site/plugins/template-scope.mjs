@@ -15,7 +15,11 @@ export default function templateScope() {
     async load(id) {
       if (id.includes('?') || !/\/src\/(views|components|layouts)\/.*\.astro$/.test(id.replaceAll('\\', '/'))) return; // ?astro&type=... = modul virtual
       const code = await readFile(id, 'utf8');
-      return /^---/.test(code) ? code.replace(/^---[^\n]*\n/, (m) => `${m}${PRE}\n`) : `---\n${PRE}\n---\n${code}`;
+      // <Content /> (= @content) tersedia tanpa import di views dan layouts.
+      let pre = /\/src\/(views|layouts)\//.test(id.replaceAll('\\', '/')) && !/import\s+Content\s/.test(code) ? `${PRE}\nimport Content from '/src/components/Content.astro';` : PRE;
+      // Komponen block (= $content): `content` tersedia tanpa frontmatter; file yang sudah mendeklarasikannya sendiri dibiarkan.
+      if (/\/src\/components\/blocks\//.test(id.replaceAll('\\', '/')) && !/\b(const|let|var)\s+(content\b|\{[^}]*\bcontent\b)/.test(code)) pre += '\nconst { content } = Astro.props;';
+      return /^---/.test(code) ? code.replace(/^---[^\n]*\n/, (m) => `${m}${pre}\n`) : `---\n${pre}\n---\n${code}`;
     },
   };
 }

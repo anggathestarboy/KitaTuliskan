@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"regexp"
 	"strconv"
+	"slices"
 	"strings"
 	"time"
 
@@ -508,7 +509,8 @@ func fieldsOf(data string) []map[string]any {
 		Fields []map[string]any `json:"fields"`
 	}
 	json.Unmarshal([]byte(data), &d)
-	return d.Fields
+	// Content block disusun editor, jadi tidak pernah menjadi input pengunjung.
+	return slices.DeleteFunc(d.Fields, func(f map[string]any) bool { return f["type"] == "content_block" })
 }
 
 // formFields = Form::fields().

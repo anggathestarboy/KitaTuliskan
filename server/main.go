@@ -36,7 +36,7 @@ import (
 // = bootstrap/providers.php: satu baris per modul. Structure tidak punya route.
 var modules = []func(*http.ServeMux, *web.App){
 	auth.Register, users.Register,
-	collections.Register, taxonomies.Register, blueprints.Register, globals.Register, media.Register, forms.Register,
+	collections.Register, taxonomies.Register, blueprints.Register, blueprints.RegisterContentBlocks, globals.Register, media.Register, forms.Register,
 	navigation.Register, sites.Register, sitemap.Register, sitesettings.Register, redirects.Register,
 	notfounddetector.Register, packageupdates.Register, about.Register,
 }
@@ -49,6 +49,9 @@ func main() {
 	}
 	app := web.New(d, env("CMS_ROUTE", "admin-panel"), "templates")
 	users.EnsureSuperAdminRole(app)
+	if db.NewContentBlocks {
+		navigation.AddContentBlockMenu(app)
+	}
 
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
@@ -122,7 +125,7 @@ func main() {
 	// JSON publik untuk Astro (PageController + Blade directives di source diganti fetch saat build).
 	mux.HandleFunc("GET /api/{table}", func(w http.ResponseWriter, r *http.Request) {
 		t := r.PathValue("table")
-		if !slices.Contains([]string{"collections", "entries", "taxonomies", "taxonomy_terms", "global_sets", "global_set_variables", "navigations", "trees", "sites", "redirects", "forms", "blueprints"}, t) {
+		if !slices.Contains([]string{"collections", "entries", "taxonomies", "taxonomy_terms", "global_sets", "global_set_variables", "navigations", "trees", "sites", "redirects", "forms", "blueprints", "content_blocks"}, t) {
 			http.NotFound(w, r)
 			return
 		}

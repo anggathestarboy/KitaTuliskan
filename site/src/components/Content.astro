@@ -1,0 +1,12 @@
+---
+// = @content(): <Content /> merender semua content block halaman ini sesuai urutan editor; <Content field="content_blocks" />
+// hanya satu field; <Content of={global.site_settings} /> memakai data lain (global, navigation, entry collection, term).
+// Baris yang dimatikan sudah dibuang cms.ts; baris yang file komponennya tidak ada dilewati. Komponen menerima prop "content".
+const { field = 'all', of } = Astro.props;
+const files = import.meta.glob('./blocks/*.astro');
+const source: Record<string, any> = of ?? Astro.locals.data ?? {};
+const rows = (field === 'all' ? Object.values(source) : [source[field]]).flat().filter((r: any) => r?.component && files[`./blocks/${r.component}.astro`]);
+const blocks = await Promise.all(rows.map(async (content: any) => ({ content, View: ((await files[`./blocks/${content.component}.astro`]()) as { default: any }).default })));
+---
+
+{blocks.map(({ View, content }) => <View content={content} />)}

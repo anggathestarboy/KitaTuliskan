@@ -98,8 +98,8 @@ func TestStoreSaveIsUpsert(t *testing.T) {
 		t.Fatal("seed hanya sekali tanpa force")
 	}
 	structure.Save(d, SidebarHandle, "navigation", nil)
-	if !SeedAdminSidebar(a, true) || len(structure.Load(d, SidebarHandle, "navigation")) != 20 {
-		t.Fatal("force harus mereset ke 20 item default")
+	if !SeedAdminSidebar(a, true) || len(structure.Load(d, SidebarHandle, "navigation")) != 21 {
+		t.Fatal("force harus mereset ke 21 item default")
 	}
 }
 
